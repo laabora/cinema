@@ -309,7 +309,7 @@ const I18N = {
       {b:'تصدير',s:'MP4 بدقة 1080p'}
     ],
     example:'فيلم عظيم بيبدأ بفكرة.\nالفكرة بتتحول لمشهد.\nوالمشهد بياخد صورته.\nالصورة بتتحرك بهدوء.\nوالصوت بيحكي الحكاية.\nوفي الآخر… الفيلم جاهز.',
-    split_ok:'تم التقسيم: {n} مشهد',
+    split_ok:'تم التقسيم إلى {n} مشاهد',
     copied:'اتنسخ', export_first:'اضغط «تصدير المشروع» الأول', cleared:'اتمسح'
   },
   en:{
@@ -430,7 +430,8 @@ function setLang(l){
   $('hint-export').textContent=d.hint_export;
   $('t-pipe').textContent=d.t_pipe; $('s-pipe').textContent=d.s_pipe;
   $('f1').textContent=d.f1; $('f2').textContent=d.f2;
-  $('empty').textContent = SCENES.length ? '' : d.empty;
+  const empEl = document.getElementById('empty');
+  if (empEl) empEl.textContent = SCENES.length ? '' : d.empty;
   renderTabs(); renderStyles(); renderPipe(); renderScenes(); renderSummary();
 }
 
@@ -519,16 +520,16 @@ function editScene(i,field,val){
   renderTimeline(); renderSummary();
 }
 function splitText(txt){
-  const parts = txt
-    .split(/\n+/)
-    .flatMap(p=>p.split(/(?<=[.!؟?…])\s+/))
-    .map(s=>s.trim())
-    .filter(s=>s.length>1);
-  // merge very short fragments so no scene is under ~2.5s
+  // a new line is always a new scene; inside a line, split on sentence enders
   const out=[];
-  for(const p of parts){
-    if(out.length && p.length<18){ out[out.length-1]+=' '+p; }
-    else out.push(p);
+  for(const line of txt.split(/\n+/)){
+    const parts = line.split(/(?<=[.!؟?…])\s+/).map(s=>s.trim()).filter(s=>s.length>1);
+    let cur='';
+    for(const p of parts){
+      if(cur && (cur + ' ' + p).length < 22){ cur = cur + ' ' + p; }
+      else { if(cur) out.push(cur); cur = p; }
+    }
+    if(cur) out.push(cur);
   }
   return out;
 }
