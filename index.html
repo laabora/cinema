@@ -154,7 +154,7 @@ footer .fr{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
       <button id="lang-ar" class="on" onclick="setLang('ar')">العربية</button>
       <button id="lang-en" onclick="setLang('en')">English</button>
     </div>
-    <a class="demo-btn" id="demo-link" href="#" target="_blank" rel="noopener">شاهد النموذج</a>
+    <a class="demo-btn" id="demo-link" href="https://drive.google.com/file/d/1hlT9xBd9lz2Oq5_8JbZjpJfmcVUZFHvw/view" target="_blank" rel="noopener">شاهد النموذج</a>
   </div>
 </div>
 
@@ -169,7 +169,6 @@ footer .fr{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
     </div>
   </section>
 
-  <div class="tabs" id="tabs"></div>
 
   <div class="grid">
     <!-- ============ left column ============ -->
@@ -436,11 +435,7 @@ function setLang(l){
 }
 
 /* ============================ render ============================ */
-function renderTabs(){
-  $('tabs').innerHTML = T('tabs').map((t,i)=>
-    `<button class="tab ${i===MODE?'on':''}" onclick="setMode(${i})"><span class="dot"></span>${t}</button>`
-  ).join('');
-}
+function renderTabs(){/* removed: mode tabs changed nothing */}
 function renderStyles(){
   $('styles').innerHTML = T('styles').map(s=>
     `<button class="st ${s.id===STYLE?'on':''}" onclick="setStyle('${s.id}')">
