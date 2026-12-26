@@ -558,6 +558,420 @@ tr:hover td{background:rgba(139,92,246,.05)}
   };
 });
 
+/* ---- film_director.js ---- */
+/* CINEMA — Film Director layer (Idea 7).
+   Takes a free-text idea and produces: screenplay, scene + shot design, lighting,
+   composition, character emotion/movement, continuity, per-shot prompts, production plan.
+   Three modes: beginner | professional | hollywood.
+   Rule-based (no model call): deterministic, offline, explainable. */
+(function (root, factory) {
+  var api = factory(root);
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.FilmDirector = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (root) {
+  'use strict';
+
+  function rng(seed) {
+    var a = (seed >>> 0) || 1;
+    return function () {
+      a += 0x6D2B79F5;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function pick(a, r) { return a[Math.floor(r() * a.length) % a.length]; }
+  function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+
+  // ---------------- idea parsing (real keyword reading, not magic) ----------------
+  var LOCATIONS = [
+    { k: ['مقهى', 'قهوة', 'كافيه'], ar: 'مقهى', look: 'tables by a window, warm practicals, steam' },
+    { k: ['شارع', 'طريق', 'زقاق'], ar: 'شارع', look: 'wet asphalt, streetlights, passing cars' },
+    { k: ['بيت', 'بيتنا', 'شقة', 'أوضة', 'غرفة'], ar: 'شقة', look: 'lived-in room, single lamp, curtains' },
+    { k: ['بحر', 'شاطئ', 'كورنيش'], ar: 'كورنيش البحر', look: 'sea horizon, wind, distant lights' },
+    { k: ['سوق', 'محل', 'دكان'], ar: 'سوق', look: 'crowded stalls, hanging bulbs, fabric' },
+    { k: ['مدرسة', 'فصل', 'جامعة'], ar: 'فصل دراسي', look: 'desks, chalk dust, window light' },
+    { k: ['مكتب', 'شركة', 'عمل'], ar: 'مكتب', look: 'glass partitions, monitors, cold light' },
+    { k: ['مستشفى', 'عيادة'], ar: 'مستشفى', look: 'corridor, fluorescent light, clean surfaces' },
+    { k: ['صحرا', 'صحراء', 'جبل'], ar: 'صحراء', look: 'open dunes, hard sun, heat haze' },
+    { k: ['قطار', 'محطة', 'مترو'], ar: 'محطة', look: 'platform, moving lights, rails' }
+  ];
+  var TIMES = [
+    { k: ['ليل', 'بالليل', 'منتصف'], ar: 'ليل', light: 'low-key, practicals, blue shadows', arLight: 'إضاءة منخفضة، مصادر براكتيكال، ظلال زرقا' },
+    { k: ['فجر', 'الصبح بدري'], ar: 'فجر', light: 'soft blue hour, low contrast, mist', arLight: 'ساعة زرقا، تباين واطي، ضباب خفيف' },
+    { k: ['غروب', 'مغرب'], ar: 'غروب', light: 'golden backlight, long shadows', arLight: 'ضوء خلفي ذهبي، ظلال طويلة' },
+    { k: ['نهار', 'ظهر', 'شمس'], ar: 'نهار', light: 'hard daylight, short shadows', arLight: 'شمس مباشرة، ظلال قصيرة' }
+  ];
+  var TONES = [
+    { k: ['حزين', 'فقد', 'وحدة', 'دموع'], ar: 'حزن', palette: 'desaturated blue, soft contrast', arPalette: 'ألوان باهتة، أزرق هادي' },
+    { k: ['خوف', 'رعب', 'مرعب', 'ظلام'], ar: 'توتر', palette: 'deep shadows, cold green, hard edges', arPalette: 'ظلال غامقة، أخضر بارد' },
+    { k: ['فرح', 'حب', 'سعادة', 'أمل'], ar: 'دفء', palette: 'warm amber, lifted blacks', arPalette: 'كهرماني دافئ' },
+    { k: ['غموض', 'سر', 'لغز'], ar: 'غموض', palette: 'teal shadows, violet highlights', arPalette: 'ظلال تركواز، هايلايت بنفسجي' },
+    { k: ['أكشن', 'مطاردة', 'سرعة'], ar: 'حركة', palette: 'high contrast, saturated accents', arPalette: 'تباين عالي، ألوان مشبعة' }
+  ];
+
+  function parseIdea(idea, r) {
+    var text = String(idea || '');
+    var locs = LOCATIONS.filter(function (l) { return l.k.some(function (k) { return text.indexOf(k) > -1; }); });
+    if (!locs.length) locs = [LOCATIONS[Math.floor(r() * LOCATIONS.length)]];
+    var times = TIMES.filter(function (t) { return t.k.some(function (k) { return text.indexOf(k) > -1; }); });
+    if (!times.length) times = [TIMES[0]];
+    var tones = TONES.filter(function (t) { return t.k.some(function (k) { return text.indexOf(k) > -1; }); });
+    if (!tones.length) tones = [TONES[3]];
+    return { locations: locs.slice(0, 3), times: times.slice(0, 2), tone: tones[0] };
+  }
+
+  // ---------------- grammar tables ----------------
+  var SIZES = {
+    beginner: [['wide', 'لقطة واسعة', 'wide shot'], ['medium', 'لقطة متوسطة', 'medium shot'], ['close', 'قريب', 'close-up']],
+    professional: [['wide', 'لقطة واسعة', 'wide establishing shot'], ['medium', 'لقطة متوسطة', 'medium shot'],
+      ['close', 'كلوز أب', 'close-up'], ['insert', 'إنسرت', 'insert detail shot']],
+    hollywood: [['wide', 'ماستر واسع', 'wide master shot'], ['medium', 'متوسطة', 'medium two-shot'],
+      ['close', 'كلوز أب', 'close-up'], ['ots', 'أوفر شولدر', 'over-the-shoulder shot'], ['insert', 'إنسرت', 'insert detail']]
+  };
+  var LENSES = {
+    beginner: [''],
+    professional: ['35mm', '50mm', '85mm'],
+    hollywood: ['24mm', '35mm', '50mm', '85mm', '100mm macro']
+  };
+  var ANGLES = [['eye', 'مستوى العين', 'eye level'], ['low', 'من تحت', 'low angle'], ['high', 'من فوق', 'high angle'], ['dutch', 'مايل', 'dutch tilt']];
+  var MOVES = [['push', 'زوم داخل', 'slow push in'], ['pull', 'زوم بره', 'slow pull out'],
+    ['pan', 'بان', 'lateral pan'], ['handheld', 'محمول', 'handheld drift'], ['locked', 'ثابت', 'locked off']];
+  var COMPOS = {
+    beginner: [['center', 'في النص', 'centered'], ['thirds', 'على ثلث الكادر', 'rule of thirds']],
+    professional: [['thirds', 'قاعدة التلت', 'rule of thirds'], ['center', 'تماثل في النص', 'centered symmetry'],
+      ['lines', 'خطوط قائدة', 'leading lines'], ['frame', 'كادر جوه كادر', 'frame within a frame']],
+    hollywood: [['thirds', 'قاعدة التلت', 'rule of thirds'], ['center', 'تماثل في النص', 'centered symmetry'],
+      ['lines', 'خطوط قائدة', 'leading lines'], ['frame', 'كادر جوه كادر', 'frame within a frame'],
+      ['negative', 'مساحة سالبة', 'negative space']]
+  };
+
+  // ---------------- characters ----------------
+  var WARDROBE = ['قميص قطن فاتح', 'جاكيت جلد داكن', 'بلوفر صوف رمادي', 'قميص مقلّم أزرق', 'معطف طويل'];
+  var LOOKS = ['شعر قصير، نظرة هادية', 'شعر مجعّد، عيون متعبة', 'لحية خفيفة، وجه نحيف', 'ملامح صارمة، حاجب كثيف'];
+
+  var NAME_POOL = [
+    { n: 'سلمى', g: 'f' }, { n: 'كريم', g: 'm' }, { n: 'نور', g: 'f' }, { n: 'يوسف', g: 'm' },
+    { n: 'هدى', g: 'f' }, { n: 'أمير', g: 'm' }, { n: 'ليلى', g: 'f' }, { n: 'رامي', g: 'm' }
+  ];
+  function conj(c, m, f) { return c.g === 'f' ? f : m; }
+
+  function buildCharacters(idea, r, mode) {
+    var text = String(idea || '');
+    var want = mode === 'beginner' ? 1 : 2;
+    var found = NAME_POOL.filter(function (o) { return text.indexOf(o.n) > -1; });
+    var rest = NAME_POOL.filter(function (o) { return found.indexOf(o) < 0; });
+    while (found.length < want) { found.push(rest.shift()); }
+    var names = found.slice(0, want);
+    return names.map(function (o, i) {
+      var name = o.n;
+      return {
+        id: 'ch' + (i + 1), name: name, g: o.g,
+        role: i === 0 ? 'البطل' : 'الشخصية المساندة',
+        wardrobe: WARDROBE[(i + Math.floor(r() * WARDROBE.length)) % WARDROBE.length],
+        look: LOOKS[(i + Math.floor(r() * LOOKS.length)) % LOOKS.length],
+        want: i === 0 ? 'عايز يوصل لحاجة خسرها' : 'عايز يفضل جانب البطل',
+        arc: i === 0 ? 'من تردد لقرار' : 'من مراقبة لمشاركة',
+        // locked descriptors reused in every prompt = the only continuity a still-image pipeline can promise
+        lock: ''
+      };
+    }).map(function (c) {
+      c.lock = c.name + ' — ' + c.look + '، لابس ' + c.wardrobe;
+      return c;
+    });
+  }
+
+  // ---------------- screenplay ----------------
+  function buildScenes(idea, mode, parsed, chars, r) {
+    var count = mode === 'beginner' ? 3 : (mode === 'professional' ? 5 : 7);
+    var locs = parsed.locations, times = parsed.times, tone = parsed.tone;
+    var beats = mode === 'hollywood'
+      ? ['opening', 'inciting', 'rising', 'midpoint', 'complication', 'climax', 'resolution']
+      : mode === 'professional'
+        ? ['opening', 'inciting', 'rising', 'climax', 'resolution']
+        : ['opening', 'problem', 'solution'];
+    var out = [];
+    for (var i = 0; i < count; i++) {
+      var loc = locs[i % locs.length];
+      var time = times[i % times.length];
+      var beat = beats[i];
+      var who = chars[i % chars.length];
+      var isLast = i === count - 1;
+      var action = actionLine(beat, idea, who, loc, time, tone, r);
+      var dialogue = dialogueFor(beat, who, chars, tone, mode, r);
+      out.push({
+        no: i + 1,
+        beat: beat,
+        slug: (loc.ar === 'شارع' || loc.ar === 'كورنيش البحر' || loc.ar === 'سوق' || loc.ar === 'صحراء' || loc.ar === 'محطة' ? 'خارجي' : 'داخلي') +
+          ' — ' + loc.ar + ' — ' + time.ar,
+        intExt: (loc.ar === 'شارع' || loc.ar === 'كورنيش البحر' || loc.ar === 'سوق' || loc.ar === 'صحراء' || loc.ar === 'محطة') ? 'EXT' : 'INT',
+        location: loc.ar,
+        timeOfDay: time.ar,
+        duration: 6 + Math.round(r() * 5),
+        action: action,
+        dialogue: dialogue,
+        emotion: emotionFor(beat, tone, r),
+        cast: [who.id],
+        look: loc.look,
+        light: time.light + ', ' + tone.palette,
+        lightAr: time.arLight + '، ' + tone.arPalette
+      });
+    }
+    return out;
+  }
+
+  function actionLine(beat, idea, who, loc, time, tone, r) {
+    var tryV = conj(who, 'بيحاول', 'بتحاول');
+    var reach = conj(who, 'بيوصل', 'بتوصل');
+    var stay = conj(who, 'بيفضل', 'بتفضل');
+    var say = conj(who, 'بيقول', 'بتقول');
+    var start = conj(who, 'بيبدأ', 'بتبدأ');
+    var find = conj(who, 'بيلاقي', 'بتلاقي');
+    var base = {
+      opening: who.name + ' في ' + loc.ar + ' وقت ' + time.ar + '، والكاميرا بتلقط المكان قبل ما تلقط' + conj(who, 'ه', 'ها') + '.',
+      inciting: 'حاجة صغيرة بتغيّر يوم ' + who.name + ' — نظرة، صوت، أو ورقة على الطاولة.',
+      rising: who.name + ' ' + tryV + '، والخطوة الأولى بتفتح باب أصعب.',
+      midpoint: who.name + ' ' + reach + ' لنص الطريق و' + conj(who, 'يكتشف', 'تكتشف') + ' إن الحكاية مش زي ما كان' + conj(who, '', 'ت') + ' فاكر' + conj(who, '', 'ة') + '.',
+      complication: 'حاجة تتكسر: وعد، ثقة، أو وقت. ' + who.name + ' ' + stay + ' لوحد' + conj(who, 'ه', 'ها') + ' في ' + loc.ar + '.',
+      climax: 'المواجهة في ' + loc.ar + ': ' + who.name + ' ' + say + ' اللي كان' + conj(who, '', 'ت') + ' مخبّي' + conj(who, 'ه', 'اه') + '.',
+      resolution: 'بعد شوية، ' + loc.ar + ' ' + stay + ' زي ما هو، و' + who.name + ' مش زي ما كان' + conj(who, '', 'ت') + '.',
+      problem: who.name + ' عند' + conj(who, 'ه', 'ها') + ' مشكلة في ' + loc.ar + ' ومش عارف' + conj(who, '', 'ة') + ' ' + start + ' منين.',
+      solution: who.name + ' ' + find + ' أول خطوة، و' + start + '.'
+    }[beat] || (who.name + ' في ' + loc.ar + '.');
+    return base;
+  }
+
+  function dialogueFor(beat, who, chars, tone, mode, r) {
+    if (mode === 'beginner') {
+      return [{ who: who.name, line: 'أنا مش ' + conj(who, 'عارف', 'عارفة') + ' أبدأ منين… بس لازم أبدأ.', emotion: 'تردد' }];
+    }
+    var lines = {
+      opening: 'المكان ده بيفضّل يفتكرني… وأنا بفضّل أنسى.',
+      inciting: 'الحاجة اللي لقيتها النهاردة مش صدفة.',
+      rising: 'لو مش دلوقتي، يبقى مش هيكون فيه دلوقتي.',
+      midpoint: 'أنا كنت ' + conj(who, 'فاكر', 'فاكرة') + ' إني ' + conj(who, 'عارف', 'عارفة') + '، طلعت مش ' + conj(who, 'عارف', 'عارفة') + '.',
+      complication: 'خد اللي عايزه، بس سيبني أكمّل.',
+      climax: 'أنا مش ' + conj(who, 'خايف', 'خايفة') + ' منك… أنا ' + conj(who, 'خايف', 'خايفة') + ' أكون بقيت زيك.',
+      resolution: 'خلاص. ده اللي كان لازم يتقال.',
+      problem: 'كل مرة أحاول، أرجع لنفس المكان.',
+      solution: 'أول خطوة مش كبيرة… بس هي اللي بتفرق.'
+    };
+    var arr = [{ who: who.name, line: lines[beat] || '…', emotion: emotionFor(beat, tone, r) }];
+    if (mode === 'hollywood' && chars[1]) {
+      arr.push({ who: chars[1].name, line: 'وإنت فاكر إن ده هيفرق؟', emotion: 'شك' });
+    }
+    return arr;
+  }
+
+  function emotionFor(beat, tone, r) {
+    var map = {
+      opening: ['انتظار', 'حذر'], inciting: ['قلق', 'فضول'], rising: ['إصرار', 'خوف'],
+      midpoint: ['صدمة', 'ارتباك'], complication: ['غضب', 'انكسار'], climax: ['مواجهة', 'تصميم'],
+      resolution: ['هدوء', 'حزن هادي'], problem: ['إحباط'], solution: ['أمل']
+    };
+    return pick(map[beat] || ['تأمل'], r);
+  }
+
+  // ---------------- shot design ----------------
+  function buildShots(scene, mode, chars, r, tone) {
+    var sizes = SIZES[mode];
+    var nShots = mode === 'beginner' ? 1 : (mode === 'professional' ? 2 : 3);
+    var shots = [];
+    for (var i = 0; i < nShots; i++) {
+      var size = i === 0 ? sizes[0] : sizes[Math.min(sizes.length - 1, i + 1)];
+      var angle = ANGLES[(i + Math.floor(r() * ANGLES.length)) % ANGLES.length];
+      var move = MOVES[(i + scene.no) % MOVES.length];
+      var comp = COMPOS[mode][(i + scene.no) % COMPOS[mode].length];
+      var lens = LENSES[mode][(i + scene.no) % LENSES[mode].length] || '';
+      var who = chars[i % chars.length];
+      var prompt = buildPrompt(scene, size, angle, move, comp, lens, who, tone, mode);
+      shots.push({
+        no: scene.no + '.' + (i + 1),
+        size: size[0], sizeAr: size[1],
+        angle: angle[0], angleAr: angle[1],
+        move: move[0], moveAr: move[1],
+        comp: comp[0], compAr: comp[1],
+        lens: lens,
+        subject: who.name,
+        prompt: prompt.en,
+        promptAr: prompt.ar,
+        negative: 'text, watermark, logo, extra fingers, distorted face, duplicate person, cartoon'
+      });
+    }
+    return shots;
+  }
+
+  function buildPrompt(scene, size, angle, move, comp, lens, who, tone, mode) {
+    var bits = [
+      size[2] || size[0],
+      angle[2],
+      move[2],
+      'composition: ' + comp[2],
+      lens ? 'shot on ' + lens : '',
+      scene.intExt === 'EXT' ? 'exterior' : 'interior',
+      scene.location,
+      'time: ' + scene.timeOfDay,
+      'lighting: ' + scene.light,
+      'character: ' + who.lock,
+      'emotion: ' + scene.emotion,
+      'scene: ' + scene.action,
+      'cinematic, film grain, shallow depth of field, 35mm, professional color grade'
+    ].filter(Boolean);
+    var ar = [
+      size[1], angle[1], move[1], 'تكوين: ' + comp[1],
+      lens ? 'عدسة ' + lens : '',
+      scene.location + ' — ' + scene.timeOfDay,
+      'إضاءة: ' + (scene.lightAr || scene.light),
+      who.lock,
+      'إحساس: ' + scene.emotion
+    ].filter(Boolean).join(' · ');
+    return { en: bits.join(', '), ar: ar };
+  }
+
+  // ---------------- continuity ----------------
+  function buildContinuity(scenes, chars, mode) {
+    var rules = [
+      'نفس الوش واللبس لكل شخصية في كل المشاهد — الوصف المقفول هو المرجع الوحيد.',
+      'اتجاه الحركة ثابت: البطل بيتحرك من اليمين للشمال في كل المشاهد إلا لو في سبب درامي.',
+      'نفس المكان = نفس الإضاءة ونفس وقت اليوم، إلا لو المشهد بيقول إن الوقت اتغيّر.',
+      'الألوان بتتحرك في اتجاه واحد: من الأبرد للأدفأ مع تطور الحكاية.'
+    ];
+    var checks = [];
+    var byLoc = {};
+    scenes.forEach(function (s) {
+      byLoc[s.location] = byLoc[s.location] || [];
+      byLoc[s.location].push(s);
+    });
+    Object.keys(byLoc).forEach(function (loc) {
+      var arr = byLoc[loc];
+      var times = arr.map(function (s) { return s.timeOfDay; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+      if (times.length > 1) {
+        checks.push({ level: 'warn', ar: '«' + loc + '» بيظهر بأوقات مختلفة (' + times.join(' / ') + ') — محتاج مبرر درامي أو توحيد الوقت.' });
+      }
+    });
+    var emotionSeq = scenes.map(function (s) { return s.emotion; });
+    if (mode !== 'beginner' && emotionSeq.length > 3) {
+      checks.push({ level: 'ok', ar: 'منحنى المشاعر: ' + emotionSeq.join(' ← ') });
+    }
+    chars.forEach(function (c) {
+      checks.push({ level: 'ok', ar: 'الوصف المقفول لـ' + c.name + ': ' + c.lock });
+    });
+    return { rules: rules, checks: checks };
+  }
+
+  // ---------------- production plan ----------------
+  function buildProduction(scenes, mode, chars, r) {
+    var shotCount = scenes.reduce(function (a, s) { return a + s.shots.length; }, 0);
+    var runtime = scenes.reduce(function (a, s) { return a + s.duration; }, 0);
+    var perDay = mode === 'hollywood' ? 8 : (mode === 'professional' ? 12 : 16);
+    var days = Math.max(1, Math.ceil(shotCount / perDay));
+    var schedule = [];
+    for (var d = 0; d < days; d++) {
+      var from = d * perDay + 1, to = Math.min(shotCount, (d + 1) * perDay);
+      schedule.push('يوم ' + (d + 1) + ': لقطات ' + from + '–' + to);
+    }
+    var assets = [
+      'صور مشاهد: ' + scenes.length + ' (أو ' + shotCount + ' لو هتصوّر كل لقطة)',
+      'تعليق صوتي: ' + scenes.filter(function (s) { return s.dialogue.length; }).length + ' مقطع WAV',
+      'موسيقى خلفية بترخيص تجاري',
+      'مؤثرات: whoosh عند كل قطع + ضربة عند الدخول'
+    ];
+    var post = [
+      'مونتاج على تايم لاين ٤ مسارات (فيديو/صوت/موسيقى/ترجمة)',
+      'تصحيح ألوان موحّد على كل المشاهد',
+      'ترجمة عربية محروقة + SRT',
+      'تصدير WebM من المتصفح للمعاينة، وحزمة FFmpeg لملف MP4 نهائي'
+    ];
+    return {
+      shotCount: shotCount, runtime: runtime, scenes: scenes.length,
+      estDays: days, schedule: schedule, assets: assets, post: post,
+      cast: chars.map(function (c) { return c.name + ' (' + c.role + ')'; }),
+      risks: mode === 'hollywood'
+        ? ['ثبات الوش بين المشاهد محتاج مزوّد صور بمرجع (image-to-image) — القيود النصية لوحدها مش كفاية.']
+        : ['لقطات كثيرة = وقت تصدير أطول من المتصفح.']
+    };
+  }
+
+  // ---------------- main ----------------
+  function direct(brief) {
+    brief = brief || {};
+    var mode = ['beginner', 'professional', 'hollywood'].indexOf(brief.mode) > -1 ? brief.mode : 'professional';
+    var seed = (Number(brief.seed) || 1) >>> 0;
+    var r = rng(seed);
+    var idea = (brief.idea || '').trim();
+    var parsed = parseIdea(idea, r);
+    var chars = buildCharacters(idea, r, mode);
+    var scenes = buildScenes(idea, mode, parsed, chars, r);
+    scenes.forEach(function (s) {
+      s.shots = buildShots(s, mode, chars, r, parsed.tone);
+    });
+    var continuity = buildContinuity(scenes, chars, mode);
+    var production = buildProduction(scenes, mode, chars, r);
+    var title = (brief.title || '').trim() || shortTitle(idea, parsed);
+    return {
+      version: 1,
+      mode: mode,
+      modeName: { beginner: 'مبتدئ', professional: 'احترافي', hollywood: 'هوليوود' }[mode],
+      idea: idea,
+      title: title,
+      tone: parsed.tone.ar,
+      seed: seed,
+      logline: logline(idea, chars, parsed),
+      synopsis: synopsis(scenes, chars),
+      characters: chars,
+      locations: parsed.locations.map(function (l) { return { name: l.ar, look: l.look }; }),
+      scenes: scenes,
+      continuity: continuity,
+      production: production,
+      notes: notesFor(mode, chars)
+    };
+  }
+
+  function shortTitle(idea, parsed) {
+    var t = String(idea || '')
+      .replace(/^\s*(فكرة|قصة|فيلم)\s*[:：-]\s*/, '')
+      .split(/[.،\n]/)[0]
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!t) return 'بدون عنوان';
+    if (t.length > 34) {
+      var cut = t.slice(0, 34);
+      var sp = cut.lastIndexOf(' ');
+      t = (sp > 18 ? cut.slice(0, sp) : cut) + '…';
+    }
+    return t;
+  }
+
+  function logline(idea, chars, parsed) {
+    var core = String(idea || '').replace(/^\s*(فكرة|قصة|فيلم)\s*[:：-]\s*/, '').split(/[.\n]/)[0].trim();
+    if (core.length > 120) core = core.slice(0, 120) + '…';
+    var place = parsed.locations[0].ar + ' وقت ' + parsed.times[0].ar;
+    return (core ? core + '. ' : '') + 'المكان: ' + place + '. الشخصية الأساسية: ' + chars[0].name + '.';
+  }
+
+  function synopsis(scenes, chars) {
+    return scenes.map(function (s) { return s.no + '. ' + s.action; }).join(' ');
+  }
+  function notesFor(mode, chars) {
+    var n = [];
+    if (mode === 'beginner') {
+      n.push('الوضع المبتدئ: مشهد واحد = لقطة واحدة، ومن غير مصطلحات تقنية. ابدأ بالصور والنص بس.');
+      n.push('كل مشهد بيقولك إيه اللي يحصل، وإيه الإحساس المطلوب، وإيه الجملة اللي تتقال.');
+    } else if (mode === 'professional') {
+      n.push('الوضع الاحترافي: لقطتين لكل مشهد (تأسيسية + قريبة)، بعدسة وإضاءة وتكوين محددين.');
+      n.push('لو مش قادر تصوّر لقطتين، استخدم التأسيسية بس — الحكاية هتفضل مفهومة.');
+    } else {
+      n.push('وضع هوليوود: ٣ لقطات لكل مشهد (ماستر/متوسطة/قريبة) + تغطية إضافية.');
+      n.push('الاستمرارية مكتوبة كقواعد: نفس الوصف المقفول لكل شخصية، نفس اتجاه الحركة، نفس إضاءة المكان.');
+      n.push('اللي مش مضمون: ثبات الوش نفسه بين الصور — ده محتاج مزوّد صور بمرجع.');
+    }
+    return n;
+  }
+
+  return { direct: direct, parseIdea: parseIdea, MODES: ['beginner', 'professional', 'hollywood'] };
+});
+
 /* ---- qc.js ---- */
 /* CINEMA — Quality control: pre-export checks on a project.
    Pure logic, no DOM. Returns a list of {level:'error'|'warn'|'ok', code, ar, fix}. */
@@ -750,6 +1164,7 @@ tr:hover td{background:rgba(139,92,246,.05)}
   var S = {
     user: { name: 'عمر', initial: 'ع', credits: 50 },
     projects: [],
+    fd: [],
     current: null
   };
 
@@ -758,12 +1173,12 @@ tr:hover td{background:rgba(139,92,246,.05)}
       var raw = localStorage.getItem(KEY);
       if (raw) {
         var o = JSON.parse(raw);
-        if (o && o.projects) { S.user = o.user || S.user; S.projects = o.projects; }
+        if (o) { S.user = o.user || S.user; S.projects = o.projects || []; S.fd = o.fd || []; }
       }
     } catch (e) { console.warn('load failed', e); }
   }
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ user: S.user, projects: S.projects })); }
+    try { localStorage.setItem(KEY, JSON.stringify({ user: S.user, projects: S.projects, fd: S.fd || [] })); }
     catch (e) { toast('مش قادر أحفظ المشروع — مساحة المتصفح اتملّت. امسح مشاريع قديمة.'); }
   }
 
@@ -889,6 +1304,9 @@ tr:hover td{background:rgba(139,92,246,.05)}
 
   // ---------------- tools catalogue (Idea 6 dashboard) ----------------
   var TOOLS = [
+    { id: 'fd', name: 'المخرج الذكي (Film Director)', ic: '🎥', format: 'cine', style: 'hollywood', duration: 60, aspect: '16:9',
+      desc: 'فكرة → سيناريو، لقطات، إضاءة، استمرارية، برومبتات، خطة إنتاج. ثلاثة أوضاع.',
+      st: 'ok', stTxt: 'شغال' },
     { id: 'oneclick', name: 'فيلم بضغطة واحدة', ic: '⚡', format: 'cine', style: 'hollywood', duration: 60, aspect: '16:9',
       desc: 'اكتب الموضوع، والاستوديو يبني خطة الإخراج والمشاهد والترجمة ويجهّز التصدير.',
       st: 'ok', stTxt: 'شغال' },
@@ -1006,6 +1424,7 @@ tr:hover td{background:rgba(139,92,246,.05)}
         });
       return;
     }
+    if (id === 'fd') { go('#/fd'); return; }
     if (id === 'shorts') { go('#/shorts'); return; }
     if (id === 'voice') { go('#/voice'); return; }
     var p = blankProject(id);
@@ -2304,6 +2723,266 @@ tr:hover td{background:rgba(139,92,246,.05)}
       };
     }
   };
+})();
+
+/* ---- app_director.js ---- */
+/* CINEMA — Film Director UI (Idea 7): idea -> screenplay, shots, continuity, prompts, production plan. */
+(function () {
+  'use strict';
+  var C = window.CINEMA;
+  var $ = C.$, $$ = C.$$, esc = C.esc, mmss = C.mmss;
+
+  function store() { C.S.fd = C.S.fd || []; return C.S.fd; }
+  function find(id) { return store().find(function (x) { return x.id === id; }); }
+  function put(o) {
+    var arr = store();
+    var i = arr.findIndex(function (x) { return x.id === o.id; });
+    if (i < 0) arr.unshift(o); else arr[i] = o;
+    C.save();
+  }
+  function uid() { return 'fd-' + Math.random().toString(36).slice(2, 8); }
+
+  var MODES = [
+    { id: 'beginner', name: 'مبتدئ', desc: '٣ مشاهد، لقطة واحدة لكل مشهد، من غير مصطلحات تقنية.', tag: 'أسهل' },
+    { id: 'professional', name: 'احترافي', desc: '٥ مشاهد، لقطتين لكل مشهد بعدسة وإضاءة وتكوين.', tag: 'متوازن' },
+    { id: 'hollywood', name: 'هوليوود', desc: '٧ مشاهد، ٣ لقطات لكل مشهد + قواعد استمرارية.', tag: 'الأدق' }
+  ];
+
+  // ---------------------------------------------------------------- setup
+  C.routes.fd = function (view) {
+    C.setCrumb('المخرج الذكي');
+    view.innerHTML =
+      '<h1>المخرج الذكي</h1>' +
+      '<p class="muted" style="margin-top:6px">اكتب الفكرة بأي طول. المخرج بيقراها ويطلّع: سيناريو، تصميم مشاهد ولقطات، إضاءة وتكوين، مشاعر وحركة، استمرارية، برومبتات لكل لقطة، وخطة إنتاج.</p>' +
+      '<div class="card" style="margin-top:16px">' +
+        '<label class="f">الفكرة</label>' +
+        '<textarea id="fd_idea" style="min-height:110px" placeholder="مثال: سلمى بترجع لبيت جدتها في شارع قديم بالليل، وبتلاقي ورقة فيها اسم أبوها."></textarea>' +
+        '<div class="grid g3" style="margin-top:12px" id="fd_modes"></div>' +
+        '<div class="grid g3" style="margin-top:12px">' +
+          '<div><label class="f">اسم الفيلم (اختياري)</label><input type="text" id="fd_title" placeholder="يتولّد تلقائيًا"></div>' +
+          '<div><label class="f">Seed</label><input type="number" id="fd_seed" value="7"></div>' +
+          '<div style="display:flex;align-items:flex-end"><button class="btn primary" id="fd_go" style="width:100%">أخرج الفيلم ←</button></div>' +
+        '</div>' +
+        '<p class="tiny dim" style="margin-top:10px">المخرج محرك قواعد بيقرا الكلمات المفتاحية (مكان، وقت، حالة) ويبني منها القرارات. مش موديل لغوي، ومش بيولّد صور — بيولّد خطة إنتاج وبرومبتات.</p>' +
+      '</div>' +
+      '<div class="card" id="fd_recent"></div>';
+
+    var mh = $('#fd_modes');
+    MODES.forEach(function (m, i) {
+      var el = document.createElement('div');
+      el.className = 'tool' + (i === 1 ? ' sel' : '');
+      el.style.borderColor = i === 1 ? 'rgba(139,92,246,.6)' : '';
+      el.innerHTML = '<span class="st tag">' + m.tag + '</span><h3>' + m.name + '</h3><p>' + m.desc + '</p>';
+      el.dataset.mode = m.id;
+      el.onclick = function () {
+        $$('#fd_modes .tool').forEach(function (x) { x.style.borderColor = ''; });
+        el.style.borderColor = 'rgba(139,92,246,.6)';
+        mode = m.id;
+      };
+      mh.appendChild(el);
+    });
+    var mode = 'professional';
+
+    $('#fd_go').onclick = function () {
+      var idea = $('#fd_idea').value.trim();
+      if (idea.length < 6) { C.toast('اكتب فكرة أطول شوية'); return; }
+      var plan = window.FilmDirector.direct({
+        idea: idea, mode: mode, seed: Number($('#fd_seed').value) || 7, title: $('#fd_title').value.trim()
+      });
+      var rec = { id: uid(), at: new Date().toISOString(), plan: plan };
+      put(rec);
+      C.go('#/film/' + rec.id + '/script');
+    };
+    renderRecent();
+  };
+
+  function renderRecent() {
+    var host = $('#fd_recent');
+    if (!host) return;
+    var arr = store();
+    if (!arr.length) { host.innerHTML = '<h2>مفيش أفلام لسه</h2><p class="muted tiny" style="margin-top:6px">أول فيلم هيظهر هنا بعد ما تكتب الفكرة.</p>'; return; }
+    host.innerHTML = '<h2>أفلام اتخرجت</h2><table style="margin-top:10px"><thead><tr><th>العنوان</th><th>الوضع</th><th>مشاهد</th><th>لقطات</th><th></th></tr></thead><tbody>' +
+      arr.map(function (r) {
+        var p = r.plan;
+        return '<tr><td><b>' + esc(p.title) + '</b></td><td class="tiny">' + esc(p.modeName) + '</td>' +
+          '<td>' + p.scenes.length + '</td><td>' + p.production.shotCount + '</td>' +
+          '<td><a class="btn sm" href="#/fd/' + r.id + '/script">افتح</a></td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+
+  // ---------------------------------------------------------------- film view
+  var TABS = [['script', 'السيناريو'], ['shots', 'اللقطات'], ['continuity', 'الاستمرارية'], ['prompts', 'البرومبتات'], ['production', 'خطة الإنتاج']];
+
+  C.routes.film = function (view, parts) {
+    var rec = find(parts[0]);
+    if (!rec) { view.innerHTML = '<div class="card"><h2>الفيلم مش موجود</h2><div class="row" style="margin-top:12px"><a class="btn primary" href="#/fd">المخرج</a></div></div>'; return; }
+    var tab = parts[1] || 'script';
+    var p = rec.plan;
+    C.setCrumb(p.title);
+    view.innerHTML =
+      '<div class="row between" style="margin-bottom:6px"><div><h1>' + esc(p.title) + '</h1>' +
+      '<p class="muted tiny" style="margin-top:4px">' + esc(p.modeName) + ' · ' + p.scenes.length + ' مشاهد · ' +
+      p.production.shotCount + ' لقطة · ' + mmss(p.production.runtime) + ' · نبرة ' + esc(p.tone) + '</p></div>' +
+      '<div class="row"><button class="btn sm" id="fd_md">خطة الإنتاج (Markdown)</button>' +
+      '<button class="btn sm primary" id="fd_toStudio">حوّل لمشروع استوديو ←</button></div></div>' +
+      '<div class="steps">' + TABS.map(function (t) {
+        return '<a class="step ' + (t[0] === tab ? 'on' : '') + '" href="#/fd/' + rec.id + '/' + t[0] + '">' + t[1] + '</a>';
+      }).join('') + '</div>' +
+      '<div id="fd_body"></div>';
+
+    $('#fd_md').onclick = function () { downloadMarkdown(rec); };
+    $('#fd_toStudio').onclick = function () { toStudio(rec); };
+
+    var body = $('#fd_body');
+    if (tab === 'script') body.innerHTML = scriptHTML(p);
+    else if (tab === 'shots') body.innerHTML = shotsHTML(p);
+    else if (tab === 'continuity') body.innerHTML = continuityHTML(p);
+    else if (tab === 'prompts') body.innerHTML = promptsHTML(p);
+    else body.innerHTML = productionHTML(p);
+  };
+
+  function scriptHTML(p) {
+    return '<div class="card"><h2>اللوجلاين</h2><p style="margin-top:6px">' + esc(p.logline) + '</p>' +
+      '<div class="sep"></div><h3>الشخصيات</h3>' +
+      p.characters.map(function (c) {
+        return '<div class="qc ok" style="margin-top:8px"><div class="dot"></div><div><b>' + esc(c.name) + '</b> — ' + esc(c.role) +
+          '<div class="tiny dim">' + esc(c.lock) + '</div><div class="tiny dim">عايز: ' + esc(c.want) + ' · قوس: ' + esc(c.arc) + '</div></div></div>';
+      }).join('') +
+      '</div>' +
+      p.scenes.map(function (s) {
+        return '<div class="card"><div class="row between"><h3>مشهد ' + s.no + ' — ' + esc(s.slug) + '</h3>' +
+          '<span class="tag">' + mmss(s.duration) + '</span></div>' +
+          '<div class="meta row" style="gap:6px;margin:8px 0"><span class="tag">' + esc(s.beat) + '</span>' +
+          '<span class="tag">' + esc(s.emotion) + '</span><span class="tag">' + esc(s.light) + '</span></div>' +
+          '<p style="margin:6px 0">' + esc(s.action) + '</p>' +
+          s.dialogue.map(function (d) {
+            return '<div class="tiny" style="margin-top:6px;padding:8px 10px;border-inline-start:3px solid var(--acc);background:#0d0b19">' +
+              '<b>' + esc(d.who) + ':</b> ' + esc(d.line) + ' <span class="dim">(' + esc(d.emotion) + ')</span></div>';
+          }).join('') + '</div>';
+      }).join('');
+  }
+
+  function shotsHTML(p) {
+    return p.scenes.map(function (s) {
+      return '<div class="card"><h3>مشهد ' + s.no + ' — ' + esc(s.slug) + '</h3>' +
+        s.shots.map(function (sh) {
+          return '<div class="shot" style="margin-top:10px"><div class="no">' + esc(sh.no) + '</div><div>' +
+            '<div class="meta row" style="gap:6px">' +
+            '<span class="tag">' + esc(sh.sizeAr) + '</span><span class="tag">' + esc(sh.angleAr) + '</span>' +
+            '<span class="tag">' + esc(sh.moveAr) + '</span><span class="tag">' + esc(sh.compAr) + '</span>' +
+            (sh.lens ? '<span class="tag ltr">' + esc(sh.lens) + '</span>' : '') + '</div>' +
+            '<div class="tiny dim" style="margin-top:6px">' + esc(sh.promptAr) + '</div></div></div>';
+        }).join('') + '</div>';
+    }).join('');
+  }
+
+  function continuityHTML(p) {
+    return '<div class="card"><h2>قواعد الاستمرارية</h2>' +
+      p.continuity.rules.map(function (r) { return '<div class="qc ok"><div class="dot"></div><div>' + esc(r) + '</div></div>'; }).join('') +
+      '<div class="sep"></div><h3>فحص الاستمرارية</h3>' +
+      p.continuity.checks.map(function (c) {
+        return '<div class="qc ' + (c.level === 'warn' ? 'warn' : 'ok') + '"><div class="dot"></div><div>' + esc(c.ar) + '</div></div>';
+      }).join('') +
+      '<div class="sep"></div><h3>الأماكن</h3>' +
+      p.locations.map(function (l) { return '<div class="tiny dim" style="margin-top:6px"><b style="color:var(--txt)">' + esc(l.name) + '</b> — ' + esc(l.look) + '</div>'; }).join('') +
+      '</div>' +
+      '<div class="card"><h3>اللي مش مضمون</h3><p class="muted tiny" style="margin-top:6px">' +
+      'الوصف المقفول لكل شخصية بيتكرر في كل برومبت، وده بيقلل الاختلاف. لكن ثبات الوش نفسه بين الصور محتاج مزوّد صور بمرجع (image-to-image) — قيود نصية لوحدها مش ضمان.</p></div>';
+  }
+
+  function promptsHTML(p) {
+    var all = [];
+    p.scenes.forEach(function (s) { s.shots.forEach(function (sh) { all.push({ s: s, sh: sh }); }); });
+    return '<div class="card"><div class="row between"><h3>برومبتات اللقطات (' + all.length + ')</h3>' +
+      '<button class="btn sm" id="fd_copy">انسخ الكل</button></div>' +
+      all.map(function (o) {
+        return '<div style="margin-top:12px"><div class="tiny" style="margin-bottom:4px"><b>' + esc(o.sh.no) + '</b> — مشهد ' + o.s.no + ' · ' + esc(o.s.location) + ' · ' + esc(o.s.timeOfDay) + '</div>' +
+          '<div class="prompt">' + esc(o.sh.prompt) + '</div>' +
+          '<div class="tiny dim" style="margin-top:4px">سلبي: ' + esc(o.sh.negative) + '</div></div>';
+      }).join('') + '</div>';
+  }
+
+  function productionHTML(p) {
+    var pr = p.production;
+    return '<div class="grid g4"><div class="stat"><b>' + pr.scenes + '</b><span>مشاهد</span></div>' +
+      '<div class="stat"><b>' + pr.shotCount + '</b><span>لقطة</span></div>' +
+      '<div class="stat"><b>' + mmss(pr.runtime) + '</b><span>مدة</span></div>' +
+      '<div class="stat"><b>' + pr.estDays + '</b><span>يوم تصوير تقديري</span></div></div>' +
+      '<div class="card"><h3>الجدول</h3>' + pr.schedule.map(function (s) { return '<div class="tiny dim" style="margin-top:4px">• ' + esc(s) + '</div>'; }).join('') + '</div>' +
+      '<div class="card"><h3>الأصول المطلوبة</h3>' + pr.assets.map(function (a) { return '<div class="tiny dim" style="margin-top:4px">• ' + esc(a) + '</div>'; }).join('') + '</div>' +
+      '<div class="card"><h3>ما بعد التصوير</h3>' + pr.post.map(function (a) { return '<div class="tiny dim" style="margin-top:4px">• ' + esc(a) + '</div>'; }).join('') + '</div>' +
+      '<div class="card"><h3>ملاحظات المخرج</h3>' + p.notes.map(function (n) { return '<div class="qc ok"><div class="dot"></div><div>' + esc(n) + '</div></div>'; }).join('') +
+      '<div class="sep"></div><h3>مخاطر</h3>' + pr.risks.map(function (n) { return '<div class="qc warn"><div class="dot"></div><div>' + esc(n) + '</div></div>'; }).join('') + '</div>';
+  }
+
+  // ---------------------------------------------------------------- actions
+  function toStudio(rec) {
+    var p = rec.plan;
+    var proj = C.blankProject('cine');
+    proj.name = p.title;
+    proj.topic = p.idea;
+    proj.style = p.tone === 'حزن' ? 'documentary' : (p.tone === 'توتر' ? 'night' : 'hollywood');
+    proj.aspect = '16:9';
+    proj.targetDuration = p.production.runtime;
+    proj.plan = {
+      topic: p.idea, format: 'cine', style: proj.style, seed: p.seed,
+      totalDuration: p.production.runtime, sceneCount: p.scenes.length,
+      durationNote: '', scenes: p.scenes.map(function (s, i) {
+        var sh = s.shots[0];
+        return {
+          index: i + 1, beat: s.beat, duration: s.duration,
+          text: (s.dialogue[0] && s.dialogue[0].line) || s.action,
+          shot: sh.size, shotAr: sh.sizeAr, angle: sh.angle, angleAr: sh.angleAr,
+          movement: sh.move, movementAr: sh.moveAr, ffMotion: ffFor(sh.move),
+          lighting: 'custom', lightingAr: s.timeOfDay, emotion: s.emotion,
+          transition: i === p.scenes.length - 1 ? 'fade' : 'dissolve',
+          grade: proj.style, prompt: sh.prompt, pace: 'متوسط'
+        };
+      })
+    };
+    proj.scenes = proj.plan.scenes.map(function (s) { return Object.assign({}, s, { image: null, assetId: null, voice: null, voiceName: '' }); });
+    C.snapshot(proj, 'من المخرج الذكي');
+    C.upsert(proj);
+    C.toast('اتحوّل لمشروع استوديو — ارفع الصور بعدين');
+    C.go('#/p/' + proj.id + '/board');
+  }
+  function ffFor(move) {
+    return { push: 'zoom-in', pull: 'zoom-out', pan: 'pan-right', handheld: 'static', locked: 'static' }[move] || 'zoom-in';
+  }
+
+  function downloadMarkdown(rec) {
+    var p = rec.plan;
+    var L = [];
+    L.push('# ' + p.title, '');
+    L.push('**الوضع:** ' + p.modeName + ' · **النبرة:** ' + p.tone + ' · **Seed:** ' + p.seed, '');
+    L.push('**اللوجلاين:** ' + p.logline, '');
+    L.push('## الشخصيات', '');
+    p.characters.forEach(function (c) { L.push('- **' + c.name + '** (' + c.role + '): ' + c.lock); });
+    L.push('', '## السيناريو', '');
+    p.scenes.forEach(function (s) {
+      L.push('### ' + s.no + '. ' + s.slug, '', '_' + s.beat + ' · ' + s.emotion + ' · ' + mmss(s.duration) + '_', '');
+      L.push(s.action, '');
+      s.dialogue.forEach(function (d) { L.push('> **' + d.who + ':** ' + d.line); });
+      L.push('', '**اللقطات:**');
+      s.shots.forEach(function (sh) {
+        L.push('- `' + sh.no + '` ' + sh.sizeAr + ' · ' + sh.angleAr + ' · ' + sh.moveAr + ' · ' + sh.compAr + (sh.lens ? ' · ' + sh.lens : ''));
+        L.push('  - Prompt: `' + sh.prompt + '`');
+      });
+      L.push('');
+    });
+    L.push('## الاستمرارية', '');
+    p.continuity.rules.forEach(function (r) { L.push('- ' + r); });
+    p.continuity.checks.forEach(function (c) { L.push('- [' + c.level + '] ' + c.ar); });
+    L.push('', '## خطة الإنتاج', '');
+    L.push('- مشاهد: ' + p.production.scenes + ' · لقطات: ' + p.production.shotCount + ' · مدة: ' + mmss(p.production.runtime) + ' · أيام تقديرية: ' + p.production.estDays);
+    p.production.schedule.forEach(function (s) { L.push('- ' + s); });
+    p.production.assets.forEach(function (a) { L.push('- ' + a); });
+    L.push('', '## مخاطر', '');
+    p.production.risks.forEach(function (r) { L.push('- ' + r); });
+    var blob = new Blob([L.join('\n')], { type: 'text/markdown;charset=utf-8' });
+    C.download(p.title.replace(/\s+/g, '-') + '-production-plan.md', blob);
+    C.toast('خطة الإنتاج اتنزّلت');
+  }
 })();
 
 </script>
