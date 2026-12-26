@@ -2,829 +2,2310 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>CINEMA AI STUDIO</title>
-<meta name="description" content="CINEMA AI STUDIO — استوديو إنتاج فيديو: سكريبت، مشاهد، تعليق صوتي، موسيقى، ترجمة، وتصدير 1080p.">
-<meta name="theme-color" content="#05060a">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CINEMA AI STUDIO — استوديو فيديو</title>
+<meta name="description" content="استوديو فيديو في المتصفح: خطة إخراج، ستوري بورد، تايم لاين، فحص جودة، وتصدير.">
 <style>
 :root{
-  --bg:#05060a;--bg2:#080a12;--panel:#0d1018;--panel2:#111524;--line:#1e2436;
-  --txt:#f2f5fb;--dim:#c3cbdb;--dim2:#9aa3b8;
-  --vio:#8b5cf6;--vio2:#b79cff;--blue:#3b82f6;--cyan:#22d3ee;--red:#f2634b;--ok:#4ade80;
-  --grad:linear-gradient(135deg,#8b5cf6,#3b82f6);
-  --grad2:linear-gradient(135deg,#a78bfa,#22d3ee);
-  --shadow:0 20px 60px rgba(0,0,0,.6),0 0 0 1px rgba(139,92,246,.06);
-  --r:16px;--ease:cubic-bezier(.22,.61,.36,1);
+  --bg:#07060f; --bg2:#0d0b1a; --panel:#12101f; --panel2:#181428;
+  --line:#262040; --line2:#332a55;
+  --txt:#ece9f7; --dim:#a99fc4; --dim2:#7d7398;
+  --acc:#8b5cf6; --acc2:#22d3ee; --gold:#f5c451;
+  --ok:#34d399; --warn:#fbbf24; --err:#f87171;
+  --r:14px; --r2:10px;
+  --shadow:0 18px 50px rgba(0,0,0,.55);
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
 body{
   background:
-    radial-gradient(900px 520px at 88% -8%,rgba(139,92,246,.16),transparent 62%),
-    radial-gradient(820px 480px at 6% 2%,rgba(59,130,246,.14),transparent 62%),
+    radial-gradient(1100px 600px at 85% -10%, rgba(139,92,246,.18), transparent 60%),
+    radial-gradient(900px 500px at 5% 0%, rgba(34,211,238,.10), transparent 55%),
     var(--bg);
-  color:var(--txt);font-family:'Tajawal','Segoe UI',system-ui,-apple-system,'Noto Sans Arabic',sans-serif;
-  font-size:16px;line-height:1.65;-webkit-font-smoothing:antialiased;min-height:100vh
+  color:var(--txt);
+  font-family:"Noto Kufi Arabic","Cairo","Segoe UI",Tahoma,system-ui,sans-serif;
+  font-size:15px; line-height:1.65; -webkit-font-smoothing:antialiased;
 }
-html[dir="ltr"] body{font-family:'Inter','Segoe UI',system-ui,sans-serif}
-button{font:inherit;color:inherit;cursor:pointer}
-a{color:var(--vio2);text-decoration:none}
-input,textarea,select{font:inherit}
-.hide{display:none!important}
-.wrap{max-width:1180px;margin:0 auto;padding:0 18px}
+a{color:var(--acc2);text-decoration:none}
+button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+h1,h2,h3,h4{margin:0;font-weight:700;letter-spacing:-.2px}
+h1{font-size:24px} h2{font-size:19px} h3{font-size:16px}
+p{margin:0}
+.muted{color:var(--dim)} .dim{color:var(--dim2)} .tiny{font-size:12.5px}
+.hidden{display:none!important}
+.ltr{direction:ltr;unicode-bidi:isolate}
 
-/* ---------- header ---------- */
-.top{position:sticky;top:0;z-index:40;background:rgba(5,6,10,.82);backdrop-filter:blur(16px);border-bottom:1px solid var(--line)}
-.top-in{display:flex;align-items:center;gap:11px;height:62px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:800;letter-spacing:.12em;font-size:13.5px;font-family:'Inter',sans-serif;white-space:nowrap;color:var(--txt)}
-.logo{width:28px;height:28px;border-radius:9px;background:var(--grad);position:relative;flex:0 0 auto;box-shadow:0 6px 18px rgba(139,92,246,.4)}
-.logo::after{content:"";position:absolute;inset:8px;border:2px solid rgba(255,255,255,.85);border-radius:2px}
-.spacer{flex:1}
-.lang{display:flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--panel)}
-.lang button{background:transparent;border:0;padding:6px 12px;font-size:12.5px;font-weight:700;color:var(--dim);transition:color .18s var(--ease)}
-.lang button.on{background:var(--grad);color:#fff}
-.credits{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:700;border:1px solid rgba(139,92,246,.35);background:rgba(139,92,246,.1);color:var(--vio2);padding:6px 11px;border-radius:999px;font-family:'Inter',sans-serif}
-.avatar{width:34px;height:34px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px;color:#fff;border:1px solid rgba(255,255,255,.18);flex:0 0 auto;font-family:'Inter',sans-serif}
+/* ---------- shell ---------- */
+.app{display:grid;grid-template-columns:250px 1fr;min-height:100vh}
+.side{
+  border-left:1px solid var(--line);background:linear-gradient(180deg,#0b0916,#080711);
+  padding:18px 14px;display:flex;flex-direction:column;gap:6px;position:sticky;top:0;height:100vh;
+}
+.brand{display:flex;align-items:center;gap:10px;padding:6px 8px 16px}
+.logo{width:34px;height:34px;border-radius:10px;background:linear-gradient(135deg,var(--acc),#4f46e5 60%,var(--acc2));display:grid;place-items:center;font-weight:800;font-size:15px;color:#fff;box-shadow:0 6px 18px rgba(139,92,246,.45)}
+.brand b{font-size:15px;letter-spacing:.3px}
+.brand span{display:block;font-size:11px;color:var(--dim2);font-weight:500;letter-spacing:1.4px}
+.nav{display:flex;flex-direction:column;gap:2px;margin-top:6px}
+.nav a{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--r2);color:var(--dim);font-size:14px}
+.nav a:hover{background:var(--panel);color:var(--txt)}
+.nav a.on{background:linear-gradient(90deg,rgba(139,92,246,.22),rgba(139,92,246,.04));color:#fff;box-shadow:inset 2px 0 0 var(--acc)}
+.nav .ic{width:18px;text-align:center;opacity:.9}
+.side .foot{margin-top:auto;font-size:11.5px;color:var(--dim2);padding:10px 8px;border-top:1px solid var(--line);line-height:1.7}
 
-/* ---------- atoms ---------- */
-.btn{border:1px solid var(--line);background:var(--panel);padding:10px 15px;border-radius:12px;font-weight:700;font-size:14px;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:all .18s var(--ease)}
-.btn:hover{border-color:#2b3450;background:#131829;transform:translateY(-1px)}
-.btn.primary{background:var(--grad);border-color:transparent;color:#fff;font-weight:800;box-shadow:0 10px 26px rgba(139,92,246,.28)}
-.btn.primary:hover{filter:brightness(1.08);box-shadow:0 14px 32px rgba(139,92,246,.36)}
+.main{min-width:0;display:flex;flex-direction:column}
+.top{
+  display:flex;align-items:center;gap:14px;padding:14px 26px;border-bottom:1px solid var(--line);
+  background:rgba(10,8,20,.72);backdrop-filter:blur(10px);position:sticky;top:0;z-index:30;flex-wrap:wrap;
+}
+.top .sp{flex:1}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border:1px solid var(--line2);border-radius:999px;font-size:12.5px;color:var(--dim);background:var(--panel)}
+.chip b{color:var(--gold);font-weight:700}
+.who{width:34px;height:34px;border-radius:50%;background:linear-gradient(135deg,#4f46e5,#22d3ee);display:grid;place-items:center;font-weight:700;font-size:13px;color:#fff}
+.wrap{padding:26px;max-width:1180px;width:100%}
+
+/* ---------- generic bits ---------- */
+.card{background:linear-gradient(180deg,var(--panel),var(--panel2));border:1px solid var(--line);border-radius:var(--r);padding:18px}
+.card+.card{margin-top:14px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.row.between{justify-content:space-between}
+.grid{display:grid;gap:14px}
+.g2{grid-template-columns:repeat(2,minmax(0,1fr))}
+.g3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.g4{grid-template-columns:repeat(4,minmax(0,1fr))}
+.btn{
+  display:inline-flex;align-items:center;gap:8px;justify-content:center;
+  padding:11px 18px;border-radius:11px;border:1px solid var(--line2);
+  background:var(--panel2);color:var(--txt);font-weight:600;font-size:14px;cursor:pointer;
+  transition:.15s transform,.15s background,.15s border-color;
+}
+.btn:hover{background:#1f1a33;border-color:#463a70}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:linear-gradient(135deg,var(--acc),#6d28d9);border-color:transparent;box-shadow:0 10px 26px rgba(139,92,246,.35)}
+.btn.primary:hover{filter:brightness(1.08)}
 .btn.ghost{background:transparent}
-.btn.sm{padding:7px 11px;font-size:12.5px;border-radius:10px}
-.btn.danger{color:#ffb3a8;border-color:rgba(242,99,75,.4)}
-.btn:disabled{opacity:.42;cursor:not-allowed;transform:none}
-.card{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);border-radius:var(--r);padding:18px;box-shadow:var(--shadow);animation:rise .32s var(--ease)}
-@keyframes rise{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-.card h2{margin:0 0 4px;font-size:15.5px;font-weight:800;display:flex;align-items:center;gap:9px}
-.sub{margin:0 0 14px;color:var(--dim2);font-size:12.5px}
-.num{width:22px;height:22px;border-radius:7px;background:rgba(139,92,246,.16);color:var(--vio2);display:inline-flex;align-items:center;justify-content:center;font-size:11.5px;font-weight:800;font-family:'Inter',sans-serif}
-label.f{display:block;font-size:12.5px;font-weight:700;color:#d3dae7;margin:0 0 6px}
-textarea,input[type=text],input[type=password],select{width:100%;background:#080b12;border:1px solid var(--line);color:var(--txt);border-radius:12px;padding:11px 12px;font-size:15px;outline:none;transition:border-color .18s var(--ease),box-shadow .18s var(--ease)}
-textarea{resize:vertical;min-height:118px;line-height:1.8}
-textarea:focus,input:focus,select:focus{border-color:rgba(139,92,246,.65);box-shadow:0 0 0 3px rgba(139,92,246,.14)}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
-.hint{color:#a7b0c4;font-size:12px;margin-top:8px}
-.pill{font-size:10.5px;font-weight:800;padding:3px 9px;border-radius:999px;font-family:'Inter',sans-serif;letter-spacing:.03em;white-space:nowrap}
-.pill.off{background:rgba(242,99,75,.14);color:#ffb3a8;border:1px solid rgba(242,99,75,.32)}
-.pill.soon{background:rgba(154,163,184,.12);color:var(--dim);border:1px solid var(--line)}
-.pill.on{background:rgba(74,222,128,.13);color:#9df0b7;border:1px solid rgba(74,222,128,.3)}
-.notice{display:flex;gap:11px;align-items:flex-start;background:linear-gradient(135deg,rgba(139,92,246,.12),rgba(59,130,246,.06));border:1px solid rgba(139,92,246,.28);border-radius:13px;padding:12px 14px;font-size:13px;color:#d9d3ff}
-.notice b{color:#fff}
-
-/* ---------- auth ---------- */
-.auth{min-height:calc(100vh - 62px);display:flex;align-items:center;justify-content:center;padding:30px 18px}
-.auth-box{width:100%;max-width:420px}
-.auth h1{font-size:25px;margin:0 0 6px;font-weight:800}
-.auth p{color:var(--dim);margin:0 0 16px;font-size:14px}
-.tabs2{display:flex;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#080b12;margin-bottom:14px}
-.tabs2 button{flex:1;border:0;background:transparent;padding:9px;font-weight:700;font-size:13px;color:var(--dim);transition:all .18s var(--ease)}
-.tabs2 button.on{background:var(--grad);color:#fff}
-.field{margin-bottom:11px}
-.err{color:#ffb3a8;font-size:12.5px;min-height:18px;margin-top:4px}
-
-/* ---------- dashboard ---------- */
-.page{padding:24px 0 60px}
-.hd{display:flex;align-items:flex-end;justify-content:space-between;gap:14px;flex-wrap:wrap;margin-bottom:16px}
-.hd h1{margin:0;font-size:23px;font-weight:800}
-.hd p{margin:4px 0 0;color:var(--dim);font-size:13.5px}
-.tpl{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:11px;margin-bottom:20px}
-.tcard{border:1px solid var(--line);border-radius:13px;background:linear-gradient(180deg,var(--panel2),var(--panel));padding:13px;text-align:start;transition:all .2s var(--ease);position:relative;overflow:hidden}
-.tcard:hover{transform:translateY(-2px);border-color:rgba(139,92,246,.55);box-shadow:0 14px 34px rgba(139,92,246,.16)}
-.tcard .ico{width:34px;height:34px;border-radius:10px;background:var(--grad);display:flex;align-items:center;justify-content:center;margin-bottom:9px;font-size:16px}
-.tcard .n{font-weight:800;font-size:14px;margin-bottom:2px}
-.tcard .d{font-size:11.5px;color:var(--dim2);font-family:'Inter',sans-serif}
-.grid3{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:13px}
-.pcard{border:1px solid var(--line);border-radius:14px;background:linear-gradient(180deg,var(--panel2),var(--panel));padding:13px;display:flex;flex-direction:column;gap:9px;transition:all .2s var(--ease)}
-.pcard:hover{transform:translateY(-2px);border-color:rgba(139,92,246,.45)}
-.pcard .thumb{height:96px;border-radius:10px;background:linear-gradient(135deg,rgba(139,92,246,.35),rgba(59,130,246,.2) 55%,rgba(5,6,10,.9));border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-family:'Inter',sans-serif;font-size:11px;color:rgba(255,255,255,.72);letter-spacing:.08em}
-.pcard .t{font-weight:800;font-size:14.5px;line-height:1.4}
-.pcard .m{font-size:11.5px;color:#a7b0c4;font-family:'Inter',sans-serif;display:flex;gap:9px;flex-wrap:wrap}
-.empty{text-align:center;color:var(--dim2);padding:34px 14px;border:1px dashed var(--line);border-radius:14px;font-size:13.5px}
-
-/* ---------- editor ---------- */
-.ed{display:grid;grid-template-columns:1.4fr .85fr;gap:16px;align-items:start}
-@media(max-width:960px){.ed{grid-template-columns:1fr}}
-.scenes{display:flex;flex-direction:column;gap:9px}
-.scene{border:1px solid var(--line);border-radius:12px;background:#080b12;overflow:hidden;transition:border-color .18s var(--ease)}
-.scene-h{display:flex;align-items:center;gap:9px;padding:8px 11px;background:rgba(255,255,255,.022);border-bottom:1px solid var(--line)}
-.scene-h .idx{font-family:'Inter',sans-serif;font-weight:800;font-size:11px;color:var(--vio2);letter-spacing:.06em}
-.scene-h .dur{margin-inline-start:auto;font-size:11px;color:#a7b0c4;font-family:'Inter',sans-serif}
-.scene-b{padding:10px 11px;display:grid;gap:8px}
-.scene textarea{min-height:58px;font-size:13.5px;padding:8px 10px;line-height:1.7}
-.scene textarea.img{min-height:44px;font-size:11.5px;color:#b9c3d6;background:#060810;direction:ltr;text-align:left;font-family:'Inter',sans-serif}
-.mini{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.mini label{font-size:10.5px;color:#a7b0c4;font-weight:700;display:block;margin-bottom:3px}
-.mini select,.mini input{font-size:12px;padding:6px 8px;border-radius:8px}
-.tl-bar{display:flex;height:26px;border-radius:8px;overflow:hidden;border:1px solid var(--line);background:#060810;margin-top:10px}
-.tl-seg{display:flex;align-items:center;justify-content:center;font-size:10px;font-family:'Inter',sans-serif;font-weight:800;color:#05060a;overflow:hidden;white-space:nowrap;border-inline-end:1px solid rgba(0,0,0,.3)}
-.tl-legend{display:flex;justify-content:space-between;font-size:11px;color:#a7b0c4;margin-top:5px;font-family:'Inter',sans-serif}
-.kv{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px dashed var(--line);font-size:13px}
-.kv:last-child{border-bottom:0}
-.kv .k{color:var(--dim)}
-.kv .v{font-weight:700;font-family:'Inter',sans-serif}
-.seg{display:flex;border:1px solid var(--line);border-radius:11px;overflow:hidden;background:#080b12;flex-wrap:wrap}
-.seg button{flex:1;min-width:62px;border:0;background:transparent;padding:9px 6px;font-weight:700;font-size:12px;color:var(--dim);transition:all .18s var(--ease)}
-.seg button.on{background:var(--grad);color:#fff}
-.seg button:disabled{opacity:.42;cursor:not-allowed}
-.styles{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
-.st{border:1px solid var(--line);border-radius:11px;padding:9px;background:#080b12;text-align:start;transition:all .18s var(--ease)}
-.st:hover{border-color:#2b3450}
-.st.on{border-color:rgba(139,92,246,.7);background:linear-gradient(180deg,rgba(139,92,246,.16),rgba(139,92,246,.03))}
-.st .sw{height:4px;border-radius:99px;margin-bottom:7px}
-.st .n{font-size:12px;font-weight:700;line-height:1.3}
-.chk{display:flex;gap:8px;align-items:center;font-size:13px;cursor:pointer}
-.chk input{width:auto;accent-color:#8b5cf6}
-pre.out{background:#04060a;border:1px solid var(--line);border-radius:11px;padding:11px;overflow:auto;max-height:220px;font-size:11px;line-height:1.55;direction:ltr;text-align:left;color:#a9b4cc}
-.toast{position:fixed;inset-inline:0;bottom:20px;margin:auto;width:max-content;max-width:90vw;background:#141a2b;border:1px solid rgba(139,92,246,.4);color:var(--txt);padding:10px 17px;border-radius:999px;font-size:13px;font-weight:700;box-shadow:var(--shadow);opacity:0;transform:translateY(14px);transition:.25s var(--ease);pointer-events:none;z-index:80}
-.toast.show{opacity:1;transform:translateY(0)}
-
-/* ---------- small screens ---------- */
-@media(max-width:620px){
-  .wrap{padding:0 13px}
-  .top-in{height:auto;min-height:56px;flex-wrap:wrap;row-gap:7px;padding:9px 0}
-  .brand{font-size:11px;letter-spacing:.05em;gap:8px}
-  .logo{width:24px;height:24px;border-radius:8px}
-  .lang button{padding:5px 9px;font-size:11.5px}
-  .credits{padding:5px 9px;font-size:11.5px}
-  .avatar{width:29px;height:29px;font-size:11px}
-  .hd h1{font-size:20px}
-  .tpl{grid-template-columns:repeat(2,1fr)}
-  .styles{grid-template-columns:1fr}
-  .mini{grid-template-columns:1fr}
+.btn.sm{padding:7px 12px;font-size:13px;border-radius:9px}
+.btn:disabled{opacity:.45;cursor:not-allowed;box-shadow:none}
+label.f{display:block;font-size:12.5px;color:var(--dim);margin:0 0 6px}
+input[type=text],input[type=number],input[type=password],select,textarea{
+  width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line2);
+  background:#0c0a17;color:var(--txt);outline:none;
 }
-footer{border-top:1px solid var(--line);padding:18px 0 36px;color:var(--dim2);font-size:12px}
-.fr{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+input:focus,select:focus,textarea:focus{border-color:var(--acc);box-shadow:0 0 0 3px rgba(139,92,246,.18)}
+textarea{resize:vertical;min-height:74px;line-height:1.7}
+.tag{display:inline-block;padding:3px 9px;border-radius:999px;font-size:11.5px;border:1px solid var(--line2);color:var(--dim)}
+.tag.ok{color:var(--ok);border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.08)}
+.tag.warn{color:var(--warn);border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.08)}
+.tag.err{color:var(--err);border-color:rgba(248,113,113,.4);background:rgba(248,113,113,.08)}
+.tag.paid{color:var(--gold);border-color:rgba(245,196,81,.4);background:rgba(245,196,81,.08)}
+.sep{height:1px;background:var(--line);margin:16px 0}
+.stat{padding:14px 16px;border:1px solid var(--line);border-radius:var(--r2);background:#0e0c1b}
+.stat b{display:block;font-size:22px;letter-spacing:-.5px}
+.stat span{font-size:12px;color:var(--dim)}
+
+/* ---------- tool cards ---------- */
+.tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(235px,1fr));gap:14px}
+.tool{
+  position:relative;text-align:right;padding:16px;border-radius:var(--r);cursor:pointer;
+  border:1px solid var(--line);background:linear-gradient(160deg,#141126,#100e1d);
+  transition:.18s transform,.18s border-color,.18s box-shadow;
+}
+.tool:hover{transform:translateY(-3px);border-color:#4a3b7a;box-shadow:var(--shadow)}
+.tool .ic{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;font-size:18px;margin-bottom:10px;background:rgba(139,92,246,.14);border:1px solid rgba(139,92,246,.3)}
+.tool h3{font-size:14.5px;margin-bottom:4px}
+.tool p{font-size:12.5px;color:var(--dim);line-height:1.6}
+.tool .st{position:absolute;top:12px;left:12px}
+
+/* ---------- wizard ---------- */
+.steps{display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap}
+.step{display:flex;align-items:center;gap:8px;padding:8px 13px;border-radius:999px;border:1px solid var(--line);font-size:12.5px;color:var(--dim2);background:#0d0b19}
+.step b{width:19px;height:19px;border-radius:50%;display:grid;place-items:center;font-size:11px;background:#1d1830;color:var(--dim)}
+.step.on{color:#fff;border-color:rgba(139,92,246,.55);background:rgba(139,92,246,.14)}
+.step.on b{background:var(--acc);color:#fff}
+.step.done{color:var(--ok);border-color:rgba(52,211,153,.35)}
+.step.done b{background:rgba(52,211,153,.2);color:var(--ok)}
+
+/* ---------- shot list ---------- */
+.shot{display:grid;grid-template-columns:64px 1fr;gap:12px;padding:12px;border:1px solid var(--line);border-radius:var(--r2);background:#0e0c1a}
+.shot+.shot{margin-top:10px}
+.shot .no{width:44px;height:44px;border-radius:10px;display:grid;place-items:center;font-weight:700;background:linear-gradient(135deg,rgba(139,92,246,.3),rgba(34,211,238,.14));border:1px solid var(--line2)}
+.shot .meta{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 8px}
+.shot .line{font-size:14px;margin-bottom:6px}
+.shot .prompt{font-size:11.5px;color:var(--dim2);direction:ltr;text-align:left;font-family:ui-monospace,monospace;background:#0a0913;border:1px solid var(--line);border-radius:8px;padding:7px 9px;line-height:1.5}
+
+/* ---------- storyboard ---------- */
+.board{display:grid;grid-template-columns:repeat(auto-fill,minmax(215px,1fr));gap:12px}
+.frame{border:1px solid var(--line);border-radius:var(--r2);overflow:hidden;background:#0b0916}
+.frame .pic{aspect-ratio:16/9;background:linear-gradient(135deg,#1b1338,#0f1b2e);display:grid;place-items:center;position:relative;overflow:hidden}
+.frame .pic img{width:100%;height:100%;object-fit:cover}
+.frame .pic .ph{font-size:11px;color:var(--dim2);text-align:center;padding:8px}
+.frame .cap{padding:9px 10px;font-size:12px;color:var(--dim);border-top:1px solid var(--line);line-height:1.5}
+.frame .cap b{display:block;color:var(--txt);font-size:12.5px;margin-bottom:2px}
+
+/* ---------- timeline ---------- */
+.tl{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r2);background:#0a0813;padding:10px}
+.tl-row{display:flex;align-items:stretch;gap:6px;margin-bottom:6px;min-width:max-content}
+.tl-lab{width:74px;flex:0 0 74px;font-size:11.5px;color:var(--dim2);display:flex;align-items:center}
+.clip{
+  position:relative;border-radius:8px;padding:6px 9px;font-size:11.5px;overflow:hidden;
+  border:1px solid rgba(139,92,246,.45);background:linear-gradient(135deg,rgba(139,92,246,.32),rgba(79,70,229,.16));
+  cursor:pointer;white-space:nowrap;text-overflow:ellipsis;min-width:54px;
+}
+.clip.a{border-color:rgba(34,211,238,.45);background:linear-gradient(135deg,rgba(34,211,238,.28),rgba(34,211,238,.08))}
+.clip.s{border-color:rgba(245,196,81,.45);background:linear-gradient(135deg,rgba(245,196,81,.24),rgba(245,196,81,.06))}
+.clip.on{outline:2px solid var(--acc2);outline-offset:1px}
+.clip .d{opacity:.7;font-size:10.5px}
+
+/* ---------- table ---------- */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--line)}
+th{color:var(--dim2);font-weight:600;font-size:12px}
+tr:hover td{background:rgba(139,92,246,.05)}
+
+/* ---------- qc list ---------- */
+.qc{display:flex;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#0d0b19;align-items:flex-start}
+.qc+.qc{margin-top:8px}
+.qc .dot{width:9px;height:9px;border-radius:50%;margin-top:7px;flex:0 0 9px}
+.qc.ok .dot{background:var(--ok)} .qc.warn .dot{background:var(--warn)} .qc.err .dot{background:var(--err)}
+.qc .fix{font-size:12px;color:var(--dim2);margin-top:2px}
+
+/* ---------- progress ---------- */
+.bar{height:8px;border-radius:999px;background:#1a1630;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--acc),var(--acc2));transition:width .25s}
+.toast{position:fixed;bottom:22px;left:22px;background:#161230;border:1px solid var(--line2);color:var(--txt);padding:12px 16px;border-radius:12px;box-shadow:var(--shadow);font-size:13.5px;z-index:99;max-width:min(420px,90vw)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;direction:ltr;text-align:left}
+.modal{position:fixed;inset:0;background:rgba(4,3,10,.78);display:grid;place-items:center;z-index:80;padding:20px;backdrop-filter:blur(6px)}
+.modal .box{background:linear-gradient(180deg,#141126,#0e0c1b);border:1px solid var(--line2);border-radius:16px;padding:22px;max-width:560px;width:100%;box-shadow:var(--shadow);max-height:86vh;overflow:auto}
+
+@media (max-width:980px){ .g4{grid-template-columns:repeat(2,1fr)} .g3{grid-template-columns:repeat(2,1fr)} }
+@media (max-width:560px){ .g4,.g3{grid-template-columns:repeat(2,1fr)} .stat b{font-size:19px} }
+@media (max-width:820px){
+  .app{grid-template-columns:1fr}
+  .side{position:static;height:auto;flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px;
+        padding:8px 10px;border-left:0;border-bottom:1px solid var(--line);overflow-x:auto}
+  .brand{padding:0 4px;flex:0 0 auto} .brand span{display:none}
+  .nav{flex-direction:row;flex-wrap:nowrap;margin:0;gap:2px;overflow-x:auto;scrollbar-width:none}
+  .nav::-webkit-scrollbar{display:none}
+  .nav a{padding:7px 10px;font-size:12.5px;white-space:nowrap;flex:0 0 auto}
+  .side .foot{display:none}
+  .wrap{padding:16px}
+  .top{padding:10px 14px;gap:8px}
+  .g2,.g3,.g4{grid-template-columns:1fr}
+  .shot{grid-template-columns:1fr}
+  h1{font-size:20px}
+}
+
+@media (max-width:560px){
+  .grid.g4,.grid.g3{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stat b{font-size:19px}
+  .stat{padding:11px 12px}
+}
+
 </style>
 </head>
 <body>
-<header class="top"><div class="wrap top-in">
-  <a class="brand" href="#/dashboard"><span class="logo"></span><span>CINEMA AI STUDIO</span></a>
-  <div class="spacer"></div>
-  <div class="lang"><button id="l-ar" onclick="setLang('ar')">العربية</button><button id="l-en" onclick="setLang('en')">English</button></div>
-  <div id="top-right" class="row" style="gap:8px"></div>
-</div></header>
-<main id="app"></main>
-<footer><div class="wrap fr"><span>CINEMA AI STUDIO</span><span id="f-note"></span></div></footer>
-<div class="toast" id="toast"></div>
+<div class="app" id="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="logo">C</div>
+      <div><b>CINEMA</b><span>AI STUDIO</span></div>
+    </div>
+    <nav class="nav" id="nav">
+      <a href="#/dash" data-r="dash"><span class="ic">◈</span> لوحة التحكم</a>
+      <a href="#/tools" data-r="tools"><span class="ic">✦</span> الأدوات</a>
+      <a href="#/projects" data-r="projects"><span class="ic">▤</span> المشاريع</a>
+      <a href="#/exports" data-r="exports"><span class="ic">⤓</span> سجل التصدير</a>
+      <a href="#/account" data-r="account"><span class="ic">◎</span> الحساب</a>
+    </nav>
+    <div class="foot">
+      خط الإنتاج بيشتغل محليًا في المتصفح.<br>
+      توليد الفيديو بالـAI محتاج مزوّد.
+    </div>
+  </aside>
+
+  <div class="main">
+    <header class="top">
+      <div id="crumb" class="muted tiny">لوحة التحكم</div>
+      <div class="sp"></div>
+      <span class="chip" id="statusChip">جاهز</span>
+      <span class="chip"><b id="creditN">50</b> كريدت</span>
+      <div class="who" id="who">ع</div>
+    </header>
+    <div class="wrap" id="view"></div>
+  </div>
+</div>
+<div id="modalHost"></div>
+<div id="toastHost"></div>
 
 <script>
-/* =========================================================
-   CINEMA AI STUDIO — single-file studio app
-   Accounts, projects and credits live on this device only.
-   No backend, no payment gateway, no AI video provider.
-   ========================================================= */
-const KEY='cinema.studio.v2';
-const DEF={users:{},session:null,projects:{},lang:'ar'};
-let S=(()=>{try{const r=JSON.parse(localStorage.getItem(KEY));if(r&&r.users)return Object.assign({},DEF,r);}catch(e){}return JSON.parse(JSON.stringify(DEF));})();
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));}catch(e){toast('⚠︎');}}
+/* ---- director.js ---- */
+/* CINEMA — AI Director engine (deterministic, rule-based, no model call).
+   Takes a brief and returns a full shot list: beats, shot sizes, angles,
+   camera movement, lighting, emotion, pacing, per-scene duration, prompt.
+   Works in the browser (window.CinemaDirector) and in node (module.exports). */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.CinemaDirector = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
 
-/* ---------------- i18n ---------------- */
-const T={
- ar:{dir:'rtl',
-  login:'دخول',signup:'حساب جديد',name:'الاسم',pass:'كلمة السر',login_title:'ادخل على الاستوديو',
-  login_sub:'حسابك ومشاريعك محفوظين على الجهاز ده.',local_note:'الحساب محلي على الجهاز ده بس — مفيش سيرفر، فمش بيتزامن بين الموبايل والكمبيوتر.',
-  wrong:'الاسم أو كلمة السر غلط.',exists:'الاسم ده مستخدم.',short:'كلمة السر لازم ٤ حروف على الأقل.',need_name:'اكتب اسمك.',
-  dashboard:'الاستوديو',new_project:'مشروع جديد',no_projects:'مفيش مشاريع لسه — ابدأ من قالب فوق.',
-  templates:'قوالب جاهزة',templates_sub:'كل قالب بيحدد النسبة والمدة والستايل تلقائيًا.',
-  topic_title:'من موضوع… لفيديو',topic_sub:'اكتب الموضوع، اختار الشكل، والمنصة تبني مسوّدة كاملة (هوك + مشاهد + خاتمة) تقدر تعدّلها كلها قبل التصدير.',
-  topic_ph:'مثال: أفضل ٣ أماكن في مصر للسفر في الشتا',gen:'ولّد المسوّدة',format:'الشكل',gen_note:'المسوّدة بتتبني بقوالب نصية مش بذكاء اصطناعي — عدّل أي سطر قبل التصدير.',
-  projects:'مشاريعي',scenes_n:'مشاهد',open:'افتح',del:'مسح',confirm_del:'تمسح المشروع ده؟',
-  editor:'محرر المشاهد',settings:'الإعدادات',project_name:'اسم المشروع',
-  input_text:'النص أو الفكرة',split:'قسّم لمشاهد',example:'مثال',clear:'مسح',
-  narration:'التعليق الصوتي',img_prompt:'وصف الصورة',scene_dur:'المدة',transition:'الانتقال',camera:'حركة الكاميرا',quality:'مستوى الجودة',target_dur:'المدة المستهدفة (ث)',
-  add_scene:'+ مشهد',del_scene:'مسح المشهد',
-  style:'الستايل',format:'الإخراج',aspect:'نسبة العرض',resolution:'الدقة',voice:'التعليق الصوتي',
-  music:'موسيقى خلفية',subs:'ترجمة عربية محروقة',motion:'تحريك الصور',
-  summary:'ملخص',total:'المدة الكلية',export_json:'تصدير المشروع',export_mp4:'جهّز طلب التنفيذ',export_video:'صدّر فيديو من المتصفح (مجاني)',
-  ai:'توليد الفيديو بالـAI',ai_state:'مش متاح',ai_body:'توليد فيديو حقيقي من نص أو صورة محتاج مزوّد مدفوع ومفتاح API (Veo أو Runway أو Kling). مفيش مزوّد مربوط بالمنصة، ومفيش محاكاة نجاح: الزرار ده مش بيولّد فيديو.',
-  provider:'المزوّد',not_connected:'غير متصل',key_saved:'المفتاح اتحفظ على الجهاز',
-  account:'الحساب',avatar:'الأفاتار',credits:'كريدت',credits_left:'رصيد الكريدت',
-  credits_note:'كل تنفيذ فيديو بياخد كريدت واحد. الكريدت عدّاد محلي، مش فلوس.',
-  plan:'الاشتراك',free:'مجاني',pro:'احترافي',coming:'قريبًا',
-  plan_note:'الاشتراك المدفوع محتاج بوابة دفع، ومفيش بوابة مربوطة دلوقتي.',
-  pay:'الدفع',pay_note:'مفيش بوابة دفع مربوطة بالمنصة. مفيش أي مبالغ بتتحصّل من هنا.',
-  logout:'خروج',out_of_credits:'مفيش كريدت كفاية.',render_ready:'طلب التنفيذ اتجهّز — انسخه وابعته للاستوديو.',
-  saved:'اتحفظ',deleted:'اتمسح',need_scenes:'ضيف مشهد واحد على الأقل.',
-  honesty:'المنصة بتحرّك الصور (زوم/بان) — مش بتولّد فيديو AI حقيقي.',
-  order_note:'انسخ الرسالة دي وابعتها للاستوديو، أو نزّل ملف المشروع.',
-  f_note:'الصور والتعليق الصوتي مولّدون بالذكاء الاصطناعي',
-  split_ok:'تم التقسيم إلى {n} مشاهد',add_ok:'المشهد اتضاف',copied:'اتنسخ',
-  example_txt:'فيلم عظيم بيبدأ بفكرة.\nالفكرة بتتحول لمشهد.\nوالمشهد بياخد صورته.\nالصورة بتتحرك بهدوء.\nوالصوت بيحكي الحكاية.\nوفي الآخر… الفيلم جاهز.',
-  sec:'ث',voice_note:'الصوت ده اختيار للاستوديو: التعليق بيتولّد عندنا مش في المتصفح. التصدير من المتصفح بيطلع الفيديو من غير تعليق.',vid_note:'فيديو نصي سينمائي: خلفية بألوان الستايل + النص محروق + موسيقى مولّدة. التعليق الصوتي بيتضاف من الاستوديو.',res4k:'مش متاح — محتاج مزوّد',target:'المدة المستهدفة',demo:'شاهد النموذج'},
- en:{dir:'ltr',
-  login:'Sign in',signup:'Create account',name:'Name',pass:'Password',login_title:'Sign in to the studio',
-  login_sub:'Your account and projects stay on this device.',local_note:'Accounts are local to this device only — there is no server, so nothing syncs between phone and computer.',
-  wrong:'Wrong name or password.',exists:'That name is taken.',short:'Password needs at least 4 characters.',need_name:'Enter your name.',
-  dashboard:'Studio',new_project:'New project',no_projects:'No projects yet — start from a template above.',
-  templates:'Templates',templates_sub:'Each template sets the aspect, length and style for you.',
-  topic_title:'Topic → video',topic_sub:'Type a topic, pick a format, and the studio drafts a full script (hook, scenes, close) you can edit before export.',
-  topic_ph:'e.g. 3 best winter escapes in Egypt',gen:'Generate draft',format:'Format',gen_note:'The draft comes from text templates, not an AI model — edit any line before export.',
-  projects:'My projects',scenes_n:'scenes',open:'Open',del:'Delete',confirm_del:'Delete this project?',
-  editor:'Scene editor',settings:'Settings',project_name:'Project name',
-  input_text:'Script or idea',split:'Split into scenes',example:'Example',clear:'Clear',
-  narration:'Narration',img_prompt:'Image prompt',scene_dur:'Length',transition:'Transition',camera:'Camera motion',quality:'Quality level',target_dur:'Target length (s)',
-  add_scene:'+ Scene',del_scene:'Delete scene',
-  style:'Style',format:'Output',aspect:'Aspect',resolution:'Resolution',voice:'Voiceover',
-  music:'Background music',subs:'Arabic subtitles burned in',motion:'Image motion',
-  summary:'Summary',total:'Total length',export_json:'Export project',export_mp4:'Prepare render request',export_video:'Export video in the browser (free)',
-  ai:'AI video generation',ai_state:'Not available',ai_body:'Generating real video from text or an image needs a paid provider and an API key (Veo, Runway, Kling). No provider is connected, and nothing here fakes success: this button will not produce video.',
-  provider:'Provider',not_connected:'Not connected',key_saved:'Key saved on this device',
-  account:'Account',avatar:'Avatar',credits:'credits',credits_left:'Credits',
-  credits_note:'Each render costs one credit. Credits are a local counter, not money.',
-  plan:'Plan',free:'Free',pro:'Pro',coming:'Coming soon',
-  plan_note:'A paid plan needs a payment gateway, and none is connected.',
-  pay:'Payment',pay_note:'No payment gateway is connected. No money is collected here.',
-  logout:'Sign out',out_of_credits:'Not enough credits.',render_ready:'Render request ready — copy it to the studio.',
-  saved:'Saved',deleted:'Deleted',need_scenes:'Add at least one scene.',
-  honesty:'The studio animates still images (zoom/pan). It does not generate true AI video.',
-  order_note:'Copy this message to the studio, or download the project file.',
-  f_note:'Images and voiceover are AI generated',
-  split_ok:'Split into {n} scenes',add_ok:'Scene added',copied:'Copied',
-  example_txt:'A great film starts with an idea.\nThe idea becomes a scene.\nThe scene gets its frame.\nThe frame starts to move.\nA voice tells the story.\nAnd then — the film is ready.',
-  sec:'s',voice_note:'This voice is a studio setting: the voiceover is generated on our side, not in the browser. The browser export is silent.',vid_note:'Browser export: WebM (VP9 + Opus) — text-driven cinematic video with the style background, burned captions and generated music, no voiceover.',res4k:'Not available — needs a provider',target:'Target length',demo:'Watch the demo'}
-};
-const LANG=()=>S.lang||'ar';
-const t=k=>(T[LANG()][k]!==undefined?T[LANG()][k]:k);
-
-const STYLES=[
- {id:'hollywood',sw:'linear-gradient(90deg,#1b1035,#b79cff)',ar:'سينمائي هوليوود',en:'Hollywood cinematic'},
- {id:'doc',sw:'linear-gradient(90deg,#14213a,#9fb6d8)',ar:'وثائقي واقعي',en:'Realistic documentary'},
- {id:'ad',sw:'linear-gradient(90deg,#1a1140,#8b5cf6)',ar:'إعلان احترافي',en:'Professional advert'},
- {id:'youtube',sw:'linear-gradient(90deg,#0f1b3d,#3b82f6)',ar:'يوتيوب',en:'YouTube'},
- {id:'reels',sw:'linear-gradient(90deg,#2a0f3d,#22d3ee)',ar:'تيك توك وريلز',en:'TikTok & Reels'},
- {id:'history',sw:'linear-gradient(90deg,#241a12,#c9a06a)',ar:'حكي تاريخي',en:'Historical'}
-];
-const TEMPLATES=[
- {id:'product',ico:'◈',aspect:'9:16',dur:20,style:'ad',ar:'إعلان منتج',en:'Product ad',dar:'٩:١٦ · ٢٠ ثانية',den:'9:16 · 20s'},
- {id:'yt',ico:'▶',aspect:'16:9',dur:360,style:'youtube',ar:'يوتيوب طويل',en:'Long YouTube',dar:'١٦:٩ · ٦ دقايق',den:'16:9 · 6 min'},
- {id:'reels',ico:'✦',aspect:'9:16',dur:30,style:'reels',ar:'تيك توك / ريلز',en:'TikTok / Reels',dar:'٩:١٦ · ٣٠ ثانية',den:'9:16 · 30s'},
- {id:'film',ico:'◎',aspect:'16:9',dur:120,style:'hollywood',ar:'فيلم سينمائي',en:'Cinematic film',dar:'١٦:٩ · دقيقتين',den:'16:9 · 2 min'}
-];
-const TRANS=[{id:'crossfade',ar:'تلاشي متقاطع',en:'Crossfade'},{id:'dissolve',ar:'ذوبان',en:'Dissolve'},{id:'slide',ar:'انزلاق',en:'Slide'},{id:'zoom',ar:'زوم',en:'Zoom'},{id:'cut',ar:'قطع مباشر',en:'Hard cut'}];
-const CAMS=[{id:'zoom-in',ar:'زوم داخل',en:'Zoom in'},{id:'zoom-out',ar:'زوم بره',en:'Zoom out'},{id:'pan-right',ar:'بان يمين',en:'Pan right'},{id:'pan-left',ar:'بان شمال',en:'Pan left'},{id:'static',ar:'ثابت',en:'Static'}];
-const QUAL=[{id:'economy',ar:'اقتصادي',en:'Economy'},{id:'standard',ar:'قياسي',en:'Standard'},{id:'cinematic',ar:'سينمائي',en:'Cinematic'}];
-const COLORS=['#8b5cf6','#3b82f6','#22d3ee','#f2634b','#4ade80','#f59e0b'];
-
-/* ---------------- utils ---------------- */
-const $=id=>document.getElementById(id);
-const esc=s=>(s==null?'':String(s)).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
-const CPS=13.5,LEAD=.35,TAIL=.65;
-const uid=()=>'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-const fmt=s=>{const m=Math.floor(s/60),x=Math.round(s%60);return m+':'+String(x).padStart(2,'0');};
-function toast(m){const el=$('toast');el.textContent=m;el.classList.add('show');clearTimeout(window.__tt);window.__tt=setTimeout(()=>el.classList.remove('show'),2200);}
-const est=x=>{const c=(x||'').trim();return c?Math.max(1.8,c.length/CPS):0;};
-const sceneDur=s=>+(s.dur||(LEAD+est(s.text)+TAIL)).toFixed(2);
-const projTotal=p=>p.scenes.length?+(p.scenes.reduce((a,s)=>a+sceneDur(s),0)-0.6*(p.scenes.length-1)).toFixed(2):0;
-async function sha(str){const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(str));return[...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('');}
-const me=()=>S.session?S.users[S.session]:null;
-const myProjects=()=>Object.values(S.projects).filter(p=>p.owner===S.session).sort((a,b)=>b.updated-a.updated);
-const cur=()=>S.projects[(location.hash||'').split('/')[2]];
-
-/* ---------------- shell ---------------- */
-function setLang(l){
-  S.lang=l;save();
-  document.documentElement.lang=l;document.documentElement.dir=T[l].dir;
-  $('l-ar').classList.toggle('on',l==='ar');$('l-en').classList.toggle('on',l==='en');
-  $('f-note').textContent=t('f_note');
-  renderTop();route();
-}
-function renderTop(){
-  const u=me(),box=$('top-right');
-  if(!u){box.innerHTML='';return;}
-  box.innerHTML=`<span class="credits" title="${esc(t('credits_note'))}">◆ ${u.credits} ${esc(t('credits'))}</span>
-    <a href="#/account" title="${esc(t('account'))}"><span class="avatar" style="background:${u.color}">${esc(u.name.slice(0,2).toUpperCase())}</span></a>`;
-}
-function route(){
-  const h=(location.hash||'#/dashboard').replace('#/','');const view=h.split('/')[0];
-  if(!S.session&&view!=='login'){location.hash='#/login';return;}
-  if(S.session&&view==='login'){location.hash='#/dashboard';return;}
-  renderTop();
-  if(view==='login')return viewLogin();
-  if(view==='editor')return viewEditor();
-  if(view==='ai')return viewAI();
-  if(view==='account')return viewAccount();
-  return viewDash();
-}
-window.addEventListener('hashchange',route);
-
-/* ---------------- auth ---------------- */
-let authMode='signin';
-function viewLogin(){
-  $('app').innerHTML=`<div class="auth"><div class="auth-box">
-    <h1>${esc(t('login_title'))}</h1><p>${esc(t('login_sub'))}</p>
-    <div class="card">
-      <div class="tabs2">
-        <button class="${authMode==='signin'?'on':''}" onclick="authMode='signin';viewLogin()">${esc(t('login'))}</button>
-        <button class="${authMode==='signup'?'on':''}" onclick="authMode='signup';viewLogin()">${esc(t('signup'))}</button>
-      </div>
-      <div class="field"><label class="f">${esc(t('name'))}</label><input id="u-name" type="text" autocomplete="username" spellcheck="false"></div>
-      <div class="field"><label class="f">${esc(t('pass'))}</label><input id="u-pass" type="password" autocomplete="current-password"></div>
-      <button class="btn primary" style="width:100%" onclick="submitAuth()">${esc(authMode==='signin'?t('login'):t('signup'))}</button>
-      <div class="err" id="auth-err"></div>
-      <div class="notice" style="margin-top:8px"><span>ⓘ</span><div>${esc(t('local_note'))}</div></div>
-    </div></div></div>`;
-  $('u-pass').addEventListener('keydown',e=>{if(e.key==='Enter')submitAuth();});
-}
-async function submitAuth(){
-  const n=$('u-name').value.trim(),p=$('u-pass').value,err=$('auth-err');err.textContent='';
-  if(!n){err.textContent=t('need_name');return;}
-  if(p.length<4){err.textContent=t('short');return;}
-  if(authMode==='signup'){
-    if(S.users[n]){err.textContent=t('exists');return;}
-    S.users[n]={name:n,pass:await sha(p),credits:50,color:COLORS[Object.keys(S.users).length%COLORS.length],plan:'free',created:Date.now()};
-    S.session=n;save();location.hash='#/dashboard';
-  }else{
-    const u=S.users[n];
-    if(!u||u.pass!==await sha(p)){err.textContent=t('wrong');return;}
-    S.session=n;save();location.hash='#/dashboard';
+  // ---------- deterministic PRNG (mulberry32) ----------
+  function rng(seed) {
+    var a = (seed >>> 0) || 1;
+    return function () {
+      a += 0x6D2B79F5;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
   }
-}
-function logout(){S.session=null;save();location.hash='#/login';}
+  function pick(arr, r) { return arr[Math.floor(r() * arr.length) % arr.length]; }
 
-/* ---------------- dashboard ---------------- */
-function viewDash(){
-  const ps=myProjects(),u=me();
-  $('app').innerHTML=`<div class="wrap page">
-    <div class="hd">
-      <div><h1>${esc(t('dashboard'))}</h1><p>${esc(t('honesty'))}</p></div>
-      <div class="row">
-        <a class="btn" href="#/ai">${esc(t('ai'))} <span class="pill off">${esc(t('ai_state'))}</span></a>
-        <button class="btn primary" onclick="newProject()">${esc(t('new_project'))}</button>
-      </div>
-    </div>
+  // ---------- beat templates per format ----------
+  // weight = share of total runtime; role drives lighting/emotion defaults
+  var FORMATS = {
+    tiktok:   { name: 'تيك توك', beats: [
+      { id: 'hook',    weight: 1.0, role: 'hook' },
+      { id: 'setup',   weight: 1.2, role: 'context' },
+      { id: 'point1',  weight: 1.6, role: 'point' },
+      { id: 'point2',  weight: 1.6, role: 'point' },
+      { id: 'payoff',  weight: 1.4, role: 'payoff' },
+      { id: 'cta',     weight: 0.9, role: 'cta' }] },
+    reels:    { name: 'ريلز', beats: [
+      { id: 'hook',    weight: 1.0, role: 'hook' },
+      { id: 'build',   weight: 1.5, role: 'context' },
+      { id: 'turn',    weight: 1.7, role: 'point' },
+      { id: 'payoff',  weight: 1.5, role: 'payoff' },
+      { id: 'cta',     weight: 0.8, role: 'cta' }] },
+    shorts:   { name: 'شورتس', beats: [
+      { id: 'hook',    weight: 0.9, role: 'hook' },
+      { id: 'setup',   weight: 1.1, role: 'context' },
+      { id: 'point1',  weight: 1.4, role: 'point' },
+      { id: 'point2',  weight: 1.4, role: 'point' },
+      { id: 'point3',  weight: 1.3, role: 'point' },
+      { id: 'payoff',  weight: 1.2, role: 'payoff' },
+      { id: 'cta',     weight: 0.7, role: 'cta' }] },
+    ytlong:   { name: 'يوتيوب طويل', beats: [
+      { id: 'cold',    weight: 1.2, role: 'hook' },
+      { id: 'intro',   weight: 1.0, role: 'context' },
+      { id: 'act1',    weight: 2.0, role: 'point' },
+      { id: 'act2',    weight: 2.0, role: 'point' },
+      { id: 'act3',    weight: 2.0, role: 'point' },
+      { id: 'turn',    weight: 1.6, role: 'payoff' },
+      { id: 'outro',   weight: 1.0, role: 'cta' }] },
+    ad:       { name: 'إعلان', beats: [
+      { id: 'hook',    weight: 0.8, role: 'hook' },
+      { id: 'problem', weight: 1.2, role: 'context' },
+      { id: 'product', weight: 1.5, role: 'point' },
+      { id: 'benefit', weight: 1.5, role: 'point' },
+      { id: 'proof',   weight: 1.2, role: 'payoff' },
+      { id: 'cta',     weight: 1.0, role: 'cta' }] },
+    doc:      { name: 'وثائقي', beats: [
+      { id: 'establish', weight: 1.4, role: 'hook' },
+      { id: 'context',   weight: 1.4, role: 'context' },
+      { id: 'evidence1', weight: 1.8, role: 'point' },
+      { id: 'evidence2', weight: 1.8, role: 'point' },
+      { id: 'turn',      weight: 1.5, role: 'payoff' },
+      { id: 'close',     weight: 1.1, role: 'cta' }] },
+    edu:      { name: 'تعليمي', beats: [
+      { id: 'question', weight: 1.0, role: 'hook' },
+      { id: 'step1',    weight: 1.5, role: 'point' },
+      { id: 'step2',    weight: 1.5, role: 'point' },
+      { id: 'step3',    weight: 1.5, role: 'point' },
+      { id: 'recap',    weight: 1.2, role: 'payoff' }] },
+    cine:     { name: 'سينمائي', beats: [
+      { id: 'opening',  weight: 1.6, role: 'hook' },
+      { id: 'inciting', weight: 1.5, role: 'context' },
+      { id: 'rising',   weight: 1.8, role: 'point' },
+      { id: 'turn',     weight: 1.7, role: 'point' },
+      { id: 'climax',   weight: 1.6, role: 'payoff' },
+      { id: 'resolve',  weight: 1.4, role: 'cta' }] }
+  };
 
-    <section class="card" style="margin-bottom:18px">
-      <h2><span class="num">★</span>${esc(t('topic_title'))}</h2>
-      <p class="sub">${esc(t('topic_sub'))}</p>
-      <div class="row" style="margin-bottom:11px">
-        <input id="topic" type="text" placeholder="${esc(t('topic_ph'))}" value="${esc(TOPIC)}" oninput="TOPIC=this.value" style="flex:1;min-width:200px">
-        <button class="btn primary" onclick="genFromTopic()">${esc(t('gen'))}</button>
-      </div>
-      <label class="f">${esc(t('format'))}</label>
-      <div class="seg" style="flex-wrap:wrap">
-        ${FORMATS.map(f=>`<button class="${FMT===f.id?'on':''}" style="min-width:104px" onclick="setFmt('${f.id}')">${f.ico} ${esc(LANG()==='ar'?f.ar:f.en)}</button>`).join('')}
-      </div>
-      <div class="hint">${esc(t('gen_note'))}</div>
-    </section>
+  // ---------- cinematography pools ----------
+  var SHOTS = {
+    wide:   { ar: 'لقطة واسعة', desc: 'wide establishing shot, environment dominant, subject small in frame' },
+    medium: { ar: 'لقطة متوسطة', desc: 'medium shot, subject from waist up, context visible' },
+    close:  { ar: 'كلوز أب', desc: 'close-up, subject fills frame, shallow depth of field' },
+    detail: { ar: 'تفصيلة', desc: 'extreme close-up on a detail, texture fills the frame' },
+    over:   { ar: 'أوفر شولدر', desc: 'over-the-shoulder shot, foreground shoulder framing the subject' }
+  };
+  var ANGLES = {
+    eye:    { ar: 'مستوى العين', desc: 'eye-level camera' },
+    low:    { ar: 'من تحت', desc: 'low angle, camera looking up, subject powerful' },
+    high:   { ar: 'من فوق', desc: 'high angle, camera looking down, subject vulnerable' },
+    dutch:  { ar: 'مايل', desc: 'dutch tilt, horizon off-axis, tension' }
+  };
+  var MOVES = {
+    push:   { ar: 'زوم داخل', ff: 'zoom-in',  desc: 'slow push in' },
+    pull:   { ar: 'زوم بره',  ff: 'zoom-out', desc: 'slow pull out' },
+    right:  { ar: 'بان يمين', ff: 'pan-right', desc: 'lateral pan right' },
+    left:   { ar: 'بان شمال', ff: 'pan-left',  desc: 'lateral pan left' },
+    up:     { ar: 'تلت فوق',  ff: 'tilt-up',   desc: 'tilt up' },
+    down:   { ar: 'تلت تحت',  ff: 'tilt-down', desc: 'tilt down' },
+    hold:   { ar: 'ثابت',     ff: 'static',    desc: 'locked-off camera' }
+  };
+  var LIGHT = {
+    'night':      { ar: 'ليل أزرق/بنفسجي', desc: 'night exterior, deep blue shadows, violet practical lights, wet reflections' },
+    'golden':     { ar: 'ساعة ذهبية', desc: 'golden hour backlight, warm rim, long shadows' },
+    'high-key':   { ar: 'إضاءة عالية', desc: 'high-key soft light, minimal shadows, clean background' },
+    'low-key':    { ar: 'إضاءة منخفضة', desc: 'low-key single source, hard falloff, deep blacks' },
+    'neon':       { ar: 'نيون', desc: 'neon practicals, magenta and cyan spill, night street' },
+    'natural':    { ar: 'طبيعي', desc: 'natural daylight, soft overcast, neutral white balance' },
+    'candle':     { ar: 'شمعة/دافي', desc: 'warm practical light, amber falloff, intimate' },
+    'clinical':   { ar: 'بارد نظيف', desc: 'cool clean light, white surfaces, clinical precision' }
+  };
+  var EMOTION = {
+    hook:    ['فضول', 'توتر خفيف', 'جذب'],
+    context: ['هدوء', 'تأمل', 'تركيز'],
+    point:   ['اقتناع', 'حماس', 'وضوح'],
+    payoff:  ['راحة', 'دهشة', 'ارتياح'],
+    cta:     ['إصرار', 'دفء', 'ثقة']
+  };
+  var TRANSITIONS = ['fade', 'dissolve', 'slideleft', 'wipeleft', 'circleopen'];
 
-    <div class="hd" style="margin-bottom:10px"><div><h1 style="font-size:17px">${esc(t('templates'))}</h1><p>${esc(t('templates_sub'))}</p></div></div>
-    <div class="tpl">
-      ${TEMPLATES.map(x=>`<button class="tcard" onclick="newProject('${x.id}')">
-        <div class="ico">${x.ico}</div><div class="n">${esc(LANG()==='ar'?x.ar:x.en)}</div>
-        <div class="d">${esc(LANG()==='ar'?x.dar:x.den)}</div></button>`).join('')}
-    </div>
+  // style name -> default lighting + grade + motion energy
+  var STYLES = {
+    hollywood:   { light: 'golden',   grade: 'hollywood',   energy: 0.9, shotBias: ['wide', 'medium', 'close'] },
+    documentary: { light: 'natural',  grade: 'documentary', energy: 0.5, shotBias: ['wide', 'medium', 'over'] },
+    ad:          { light: 'high-key', grade: 'ad',          energy: 1.0, shotBias: ['close', 'medium', 'detail'] },
+    youtube:     { light: 'natural',  grade: 'youtube',     energy: 0.7, shotBias: ['medium', 'close', 'wide'] },
+    reels:       { light: 'neon',     grade: 'reels',       energy: 1.2, shotBias: ['close', 'detail', 'medium'] },
+    history:     { light: 'candle',   grade: 'history',     energy: 0.5, shotBias: ['wide', 'medium', 'detail'] },
+    night:       { light: 'night',    grade: 'night',       energy: 0.6, shotBias: ['wide', 'medium', 'detail'] },
+    neutral:     { light: 'natural',  grade: 'neutral',     energy: 0.7, shotBias: ['medium', 'wide', 'close'] }
+  };
 
-    <div class="hd" style="margin-bottom:10px"><div><h1 style="font-size:17px">${esc(t('projects'))}</h1></div></div>
-    <div class="grid3">
-      ${ps.map(p=>`<div class="pcard">
-        <div class="thumb">${esc(p.aspect)} · ${esc(p.res)}</div>
-        <div class="t">${esc(p.name)}</div>
-        <div class="m"><span>${p.scenes.length} ${esc(t('scenes_n'))}</span><span>${fmt(projTotal(p))}</span><span>${esc(p.style)}</span></div>
-        <div class="row" style="margin-top:auto">
-          <a class="btn sm primary" href="#/editor/${p.id}">${esc(t('open'))}</a>
-          <button class="btn sm danger" onclick="delProject('${p.id}')">${esc(t('del'))}</button>
-        </div></div>`).join('')}
-    </div>
-    ${ps.length?'':'<div class="empty">'+esc(t('no_projects'))+'</div>'}
-  </div>`;
-}
-function newProject(tplId){
-  const tp=TEMPLATES.find(x=>x.id===tplId);
-  const id=uid();
-  S.projects[id]={id,owner:S.session,
-    name:tp?(LANG()==='ar'?tp.ar:tp.en):(LANG()==='ar'?'مشروع جديد':'New project'),
-    scenes:[],style:tp?tp.style:'hollywood',aspect:tp?tp.aspect:'16:9',res:'1080p',
-    voice:'ar-eg',music:true,subs:true,motion:true,target:tp?tp.dur:0,quality:'standard',updated:Date.now()};
-  save();location.hash='#/editor/'+id;
-}
-function delProject(id){if(!confirm(t('confirm_del')))return;delete S.projects[id];save();toast(t('deleted'));viewDash();}
+  // speech rate used to size a scene from its line (Arabic narration)
+  var CHARS_PER_SEC = 13.5;
 
-/* ---------------- editor ---------------- */
-function viewEditor(){
-  const p=cur();if(!p){location.hash='#/dashboard';return;}
-  const total=projTotal(p),cols=['#8b5cf6','#3b82f6','#22d3ee','#f2634b','#4ade80','#f59e0b'];
-  $('app').innerHTML=`<div class="wrap page">
-    <div class="hd"><div style="flex:1;min-width:200px">
-      <input id="p-name" type="text" value="${esc(p.name)}" oninput="renameProj(this.value)" style="font-size:19px;font-weight:800;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:4px 0">
-      <p>${p.scenes.length} ${esc(t('scenes_n'))} · ${fmt(total)}${p.target?' · '+esc(t('target'))+': '+fmt(p.target):''} · ${esc(t('honesty'))}</p>
-    </div><a class="btn ghost" href="#/dashboard">← ${esc(t('dashboard'))}</a></div>
+  function round1(x) { return Math.round(x * 10) / 10; }
 
-    <div class="ed">
-      <div>
-        <section class="card">
-          <h2><span class="num">1</span>${esc(t('input_text'))}</h2>
-          <p class="sub">${esc(t('split'))} — ${esc(t('narration'))} + ${esc(t('img_prompt'))}</p>
-          <textarea id="src" spellcheck="false" style="min-height:104px">${esc(p.raw||'')}</textarea>
-          <div class="row" style="margin-top:10px">
-            <button class="btn primary" onclick="doSplit()">${esc(t('split'))}</button>
-            <button class="btn" onclick="loadExample()">${esc(t('example'))}</button>
-            <button class="btn ghost" onclick="clearScenes()">${esc(t('clear'))}</button>
-          </div>
-        </section>
+  /**
+   * direct(brief) -> plan
+   * brief: { topic, format, duration (sec), style, quality, seed, lines? }
+   */
+  function direct(brief) {
+    brief = brief || {};
+    var fmtKey = FORMATS[brief.format] ? brief.format : 'shorts';
+    var fmt = FORMATS[fmtKey];
+    var styleKey = STYLES[brief.style] ? brief.style : 'neutral';
+    var style = STYLES[styleKey];
+    var total = Math.max(8, Math.min(900, Number(brief.duration) || 30));
+    var seed = (Number(brief.seed) || 1) >>> 0;
+    var r = rng(seed);
+    var topic = (brief.topic || 'موضوع').trim();
 
-        <section class="card" style="margin-top:14px">
-          <h2><span class="num">2</span>${esc(t('editor'))}<span class="pill soon" style="margin-inline-start:auto">${p.scenes.length} ${esc(t('scenes_n'))}</span></h2>
-          <div class="scenes">${p.scenes.length?p.scenes.map((s,i)=>sceneCard(s,i)).join(''):'<div class="empty">'+esc(t('need_scenes'))+'</div>'}</div>
-          <div class="row" style="margin-top:11px"><button class="btn" onclick="addScene()">${esc(t('add_scene'))}</button></div>
-          ${p.scenes.length?`<div class="tl-bar">${p.scenes.map((s,i)=>`<div class="tl-seg" style="width:${sceneDur(s)/total*100}%;background:${cols[i%6]}">${i+1}</div>`).join('')}</div>
-          <div class="tl-legend"><span>0:00</span><span>${esc(t('total'))}: ${fmt(total)}</span></div>`:''}
-        </section>
-      </div>
+    // 1) duration budget: weight share, but every scene needs >= 2.2s
+    var weightSum = fmt.beats.reduce(function (a, b) { return a + b.weight; }, 0);
+    var scenes = fmt.beats.map(function (b, i) {
+      var d = total * b.weight / weightSum;
+      return { i: i, beat: b, duration: Math.max(2.2, round1(d)) };
+    });
+    // rescale so the sum matches the requested runtime
+    var sum = scenes.reduce(function (a, s) { return a + s.duration; }, 0);
+    scenes.forEach(function (s) { s.duration = round1(s.duration * total / sum); });
 
-      <div>
-        <section class="card">
-          <h2><span class="num">3</span>${esc(t('settings'))}</h2>
-          <label class="f">${esc(t('style'))}</label>
-          <div class="styles">${STYLES.map(s=>`<button class="st ${p.style===s.id?'on':''}" onclick="setProj('style','${s.id}')">
-            <div class="sw" style="background:${s.sw}"></div><div class="n">${esc(LANG()==='ar'?s.ar:s.en)}</div></button>`).join('')}</div>
+    // 2) shot grammar: open wide, alternate, never repeat the same size twice
+    var lastShot = null, lastMove = null;
+    var out = scenes.map(function (s, idx) {
+      var isFirst = idx === 0, isLast = idx === scenes.length - 1;
+      var shots = style.shotBias.slice();
+      var shot = isFirst ? 'wide' : (isLast ? 'medium' : pick(shots, r));
+      if (shot === lastShot) {
+        shot = pick(Object.keys(SHOTS).filter(function (k) { return k !== lastShot; }), r);
+      }
+      lastShot = shot;
 
-          <label class="f" style="margin-top:13px">${esc(t('aspect'))}</label>
-          <div class="seg">${['16:9','9:16','1:1'].map(a=>`<button class="${p.aspect===a?'on':''}" onclick="setProj('aspect','${a}')">${a}</button>`).join('')}</div>
+      var angle = pick(Object.keys(ANGLES), r);
+      if (s.beat.role === 'payoff' && r() > 0.5) angle = 'low';
+      if (s.beat.role === 'hook' && r() > 0.6) angle = 'dutch';
 
-          <label class="f" style="margin-top:13px">${esc(t('resolution'))}</label>
-          <div class="seg">
-            <button class="${p.res==='720p'?'on':''}" onclick="setProj('res','720p')">720p</button>
-            <button class="${p.res==='1080p'?'on':''}" onclick="setProj('res','1080p')">1080p</button>
-            <button disabled title="${esc(t('res4k'))}">4K</button>
-          </div>
-          <div class="hint">4K: ${esc(t('res4k'))}</div>
+      // movement energy follows style, and the closer the shot the smaller the move
+      var movePool = style.energy > 0.9
+        ? ['push', 'right', 'left', 'pull']
+        : (style.energy > 0.6 ? ['push', 'pull', 'right', 'left', 'hold'] : ['push', 'hold', 'right']);
+      if (shot === 'detail' || shot === 'close') movePool = ['push', 'hold', 'pull'];
+      var move = pick(movePool, r);
+      if (move === lastMove && r() > 0.4) move = pick(movePool.filter(function (m) { return m !== lastMove; }), r) || move;
+      lastMove = move;
 
-          <label class="f" style="margin-top:13px">${esc(t('voice'))}</label>
-          <div class="seg">
-            <button class="${p.voice==='ar-eg'?'on':''}" onclick="setProj('voice','ar-eg')">${LANG()==='ar'?'مصري':'Egyptian'}</button>
-            <button class="${p.voice==='ar-msa'?'on':''}" onclick="setProj('voice','ar-msa')">${LANG()==='ar'?'فصحى':'MSA'}</button>
-            <button class="${p.voice==='ar-gulf'?'on':''}" onclick="setProj('voice','ar-gulf')">${LANG()==='ar'?'خليجي':'Gulf'}</button>
-            <button class="${p.voice==='en'?'on':''}" onclick="setProj('voice','en')">English</button>
-          </div>
-          <div class="hint">${esc(t('voice_note'))}</div>
+      var lighting = s.beat.role === 'hook' ? style.light
+        : (r() > 0.78 ? pick(Object.keys(LIGHT), r) : style.light);
+      var emotion = pick(EMOTION[s.beat.role] || EMOTION.point, r);
 
-          <label class="f" style="margin-top:13px">${esc(t('quality'))}</label>
-          <div class="seg">${QUAL.map(q=>`<button class="${(p.quality||'standard')===q.id?'on':''}" onclick="setProj('quality','${q.id}')">${esc(LANG()==='ar'?q.ar:q.en)}</button>`).join('')}</div>
+      // a line: use the supplied one when present, else derive a beat-shaped line
+      var line = (brief.lines && brief.lines[idx]) ? brief.lines[idx] : autoLine(s.beat, topic, idx, scenes.length);
 
-          <label class="f" style="margin-top:13px">${esc(t('target_dur'))}</label>
-          <input type="text" value="${p.target||''}" placeholder="60" onchange="setTarget(this.value)">
+      var prompt = [
+        SHOTS[shot].desc, ANGLES[angle].desc, MOVES[move].desc,
+        LIGHT[lighting].desc,
+        'mood: ' + emotion,
+        'subject: ' + topic,
+        'cinematic, 35mm, shallow depth of field, film grain'
+      ].join(', ');
 
-          <div style="margin-top:13px;display:grid;gap:8px">
-            <label class="chk"><input type="checkbox" ${p.music?'checked':''} onchange="setProj('music',this.checked)"><span>${esc(t('music'))}</span></label>
-            <label class="chk"><input type="checkbox" ${p.subs?'checked':''} onchange="setProj('subs',this.checked)"><span>${esc(t('subs'))}</span></label>
-            <label class="chk"><input type="checkbox" ${p.motion?'checked':''} onchange="setProj('motion',this.checked)"><span>${esc(t('motion'))}</span></label>
-          </div>
-        </section>
+      return {
+        index: idx + 1,
+        beat: s.beat.id,
+        role: s.beat.role,
+        duration: s.duration,
+        text: line,
+        shot: shot, shotAr: SHOTS[shot].ar,
+        angle: angle, angleAr: ANGLES[angle].ar,
+        movement: move, movementAr: MOVES[move].ar, ffMotion: MOVES[move].ff,
+        lighting: lighting, lightingAr: LIGHT[lighting].ar,
+        emotion: emotion,
+        transition: isLast ? 'fade' : pick(TRANSITIONS, r),
+        grade: style.grade,
+        prompt: prompt
+      };
+    });
 
-        <section class="card" style="margin-top:14px">
-          <h2><span class="num">4</span>${esc(t('summary'))}</h2>
-          <div class="kv"><span class="k">${esc(t('scenes_n'))}</span><span class="v">${p.scenes.length}</span></div>
-          <div class="kv"><span class="k">${esc(t('total'))}</span><span class="v">${fmt(total)}</span></div>
-          <div class="kv"><span class="k">${esc(t('aspect'))} · ${esc(t('resolution'))}</span><span class="v">${esc(p.aspect)} · ${esc(p.res)}</span></div>
-          <div class="kv"><span class="k">${esc(t('credits'))}</span><span class="v">${me().credits}</span></div>
-          <div class="row" style="margin-top:11px">
-            <button class="btn primary" style="flex:1" onclick="renderProject()">${esc(t('export_mp4'))}</button>
-            <button class="btn" onclick="exportJSON()">${esc(t('export_json'))}</button>
-          </div>
-          <button class="btn" style="width:100%;margin-top:9px" onclick="exportVideo()">${esc(t('export_video'))}</button>
-          <div class="hint" id="vid-status">${esc(t('vid_note'))}</div>
-          <div class="hint">${esc(t('credits_note'))}</div>
-          <pre class="out hide" id="out"></pre>
-          <div class="hint hide" id="out-note">${esc(t('order_note'))}</div>
-        </section>
-      </div>
-    </div>
-  </div>`;
-}
-function sceneCard(s,i){
-  return `<div class="scene">
-    <div class="scene-h"><span class="idx">SC ${String(i+1).padStart(2,'0')}</span><span class="dur">${sceneDur(s).toFixed(1)}${esc(t('sec'))}</span></div>
-    <div class="scene-b">
-      <div><label class="f">${esc(t('narration'))}</label><textarea oninput="editScene(${i},'text',this.value)" spellcheck="false">${esc(s.text)}</textarea></div>
-      <div><label class="f">${esc(t('img_prompt'))}</label><textarea class="img" oninput="editScene(${i},'img',this.value)" spellcheck="false">${esc(s.img)}</textarea></div>
-      <div class="mini">
-        <div><label>${esc(t('scene_dur'))}</label><input type="text" value="${sceneDur(s)}" onchange="editScene(${i},'dur',this.value)"></div>
-        <div><label>${esc(t('transition'))}</label><select onchange="editScene(${i},'tr',this.value)">
-          ${TRANS.map(x=>`<option value="${x.id}" ${s.tr===x.id?'selected':''}>${esc(LANG()==='ar'?x.ar:x.en)}</option>`).join('')}</select></div>
-        <div><label>${esc(t('camera'))}</label><select onchange="editScene(${i},'cam',this.value)">
-          ${CAMS.map(x=>`<option value="${x.id}" ${(s.cam||'zoom-in')===x.id?'selected':''}>${esc(LANG()==='ar'?x.ar:x.en)}</option>`).join('')}</select></div>
-      </div>
-      <div class="row" style="justify-content:flex-end"><button class="btn sm danger" onclick="delScene(${i})">${esc(t('del_scene'))}</button></div>
-    </div></div>`;
-}
-function renameProj(v){const p=cur();p.name=v;p.updated=Date.now();save();}
-function setTarget(v){const p=cur();const n=parseInt(v,10);p.target=(isNaN(n)||n<5)?0:n;p.updated=Date.now();save();viewEditor();}
-function setProj(k,v){const p=cur();p[k]=v;p.updated=Date.now();save();viewEditor();}
-function editScene(i,k,v){
-  const p=cur(),s=p.scenes[i];
-  if(k==='dur'){const n=parseFloat(v);s.dur=(isNaN(n)||n<1)?undefined:+n;}
-  else s[k]=v;
-  p.updated=Date.now();save();
-  if(k==='dur')viewEditor();
-}
-function addScene(){const p=cur();p.scenes.push({text:'',img:'',tr:'crossfade',cam:'zoom-in'});save();viewEditor();toast(t('add_ok'));}
-function delScene(i){const p=cur();p.scenes.splice(i,1);save();viewEditor();}
-function clearScenes(){const p=cur();p.scenes=[];p.raw='';save();viewEditor();}
-function splitText(txt){
-  const out=[];
-  for(const line of (txt||'').split(/\n+/)){
-    const parts=line.split(/(?<=[.!؟?…])\s+/).map(x=>x.trim()).filter(x=>x.length>1);
-    let cur='';
-    for(const q of parts){if(cur&&(cur+' '+q).length<22){cur+=' '+q;}else{if(cur)out.push(cur);cur=q;}}
-    if(cur)out.push(cur);
+    // 2b) fit the line: a scene must be long enough for its own narration
+    out.forEach(function (s) {
+      var need = round1(s.text.length / CHARS_PER_SEC + 0.5);
+      if (s.duration < need) s.duration = need;
+    });
+
+    // 3) pacing report: where the cut rhythm accelerates
+    var paced = out.map(function (s) {
+      var cps = Math.max(0.5, s.text.length / s.duration);
+      s.pace = cps > 18 ? 'سريع' : (cps > 10 ? 'متوسط' : 'هادي');
+      return s;
+    });
+
+    var totalDur = round1(paced.reduce(function (a, s) { return a + s.duration; }, 0));
+    var note = '';
+    if (totalDur > total * 1.15) {
+      note = 'النص أطول من المدة المطلوبة، فالمدة الفعلية بقت ' + totalDur + ' ث بدل ' + total +
+             ' ث — الإلقاء مش بيتسرّع. قصّر السطور أو اقبل المدة الأطول.';
+    } else if (totalDur < total * 0.85) {
+      note = 'المدة الفعلية ' + totalDur + ' ث أقل من المطلوب ' + total + ' ث — زوّد سطر أو طوّل مشهد.';
+    }
+
+    return {
+      version: 1,
+      topic: topic,
+      durationNote: note,
+      format: fmtKey,
+      formatName: fmt.name,
+      style: styleKey,
+      seed: seed,
+      quality: brief.quality || '1080p',
+      targetDuration: total,
+      totalDuration: totalDur,
+      sceneCount: paced.length,
+      scenes: paced
+    };
   }
-  return out;
-}
-function doSplit(){
-  const p=cur(),txt=$('src').value.trim();p.raw=txt;
-  if(!txt){toast(t('need_scenes'));return;}
-  const look=LANG()==='ar'
-    ?'لقطة سينمائية ثابتة، تدرج بنفسجي وأزرق، ضوء حجمي، حبيبات فيلم، من غير نص أو وشوش'
-    :'cinematic still frame, violet and blue grade, volumetric light, film grain, no text, no faces';
-  p.scenes=splitText(txt).map((x,i)=>({text:x,img:x.replace(/[.!؟?…]/g,'').trim()+' — '+look,tr:'crossfade',cam:['zoom-in','pan-right','zoom-out','pan-left'][i%4]}));
-  p.updated=Date.now();save();viewEditor();
-  toast(t('split_ok').replace('{n}',p.scenes.length));
-}
-function loadExample(){$('src').value=t('example_txt');doSplit();}
 
-/* ---------------- export ---------------- */
-function manifest(){
-  const p=cur();let at=0;
-  const scenes=p.scenes.map((s,i)=>{
-    const d=sceneDur(s),start=+at.toFixed(2);at=at+d-0.6;
-    return {index:i+1,narration:s.text,image_prompt:s.img,start,duration:d,transition:s.tr||'crossfade',camera_motion:s.cam||'zoom-in',slow_motion:false};
-  });
-  const map={'720p':720,'1080p':1080};
-  const H=map[p.res]||1080;
-  const res=p.aspect==='16:9'?`${Math.round(H*16/9)}x${H}`:p.aspect==='9:16'?`${H}x${Math.round(H*16/9)}`:`${H}x${H}`;
-  return {project:'CINEMA AI STUDIO',version:'2.1',name:p.name,lang:LANG(),style:p.style,quality:p.quality||'standard',target_length:p.target||null,
-    format:{aspect:p.aspect,resolution:res,fps:30,codec:'h264',audio:'aac 48k'},
-    voice:{language:p.voice,pace:'slow, warm, documentary'},
-    music:{enabled:p.music,source:'Pixabay',content_id_checked:true,ducking:'sidechain -12dB under voice'},
-    subtitles:{enabled:p.subs,language:'ar',burned:true,font:'Noto Kufi Arabic'},
-    motion:{enabled:p.motion,type:'ken-burns',per_scene:true},
-    total_duration:projTotal(p),scenes};
-}
-function exportJSON(){
-  const p=cur();if(!p.scenes.length){toast(t('need_scenes'));return;}
-  const txt=JSON.stringify(manifest(),null,2);
-  const out=$('out');out.classList.remove('hide');out.textContent=txt;
-  const blob=new Blob([txt],{type:'application/json'});
-  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
-  a.download=(p.name||'project').replace(/[^\w\u0600-\u06FF\- ]+/g,'').slice(0,40)+'.json';
-  document.body.appendChild(a);a.click();a.remove();
-  setTimeout(()=>URL.revokeObjectURL(a.href),4000);
-  toast(t('saved'));
-}
-function orderText(){
-  const m=manifest();
-  return `CINEMA AI STUDIO — render request\n`+
-    `project: ${m.name}\nformat: ${m.format.aspect} ${m.format.resolution} ${m.format.fps}fps\n`+
-    `style: ${m.style} | voice: ${m.voice.language} | music: ${m.music.enabled?'yes':'no'} | subs: ${m.subtitles.enabled?'yes':'no'}\n`+
-    `duration: ${m.total_duration}s | scenes: ${m.scenes.length}\n\n`+
-    m.scenes.map(s=>`${s.index}. (${s.duration}s) ${s.narration}\n   img: ${s.image_prompt}`).join('\n');
-}
-function renderProject(){
-  const p=cur(),u=me();
-  if(!p.scenes.length){toast(t('need_scenes'));return;}
-  if(!u.credits){toast(t('out_of_credits'));return;}
-  u.credits--;p.updated=Date.now();save();
-  viewEditor();
-  const o=$('out');o.classList.remove('hide');o.textContent=orderText();
-  $('out-note').classList.remove('hide');
-  renderTop();toast(t('render_ready'));
-}
-
-/* ---------------- AI / account ---------------- */
-function viewAI(){
-  const u=me();
-  $('app').innerHTML=`<div class="wrap page">
-    <div class="hd"><div><h1>${esc(t('ai'))}</h1><p>${esc(t('provider'))}: ${esc(t('not_connected'))}</p></div>
-      <a class="btn ghost" href="#/dashboard">← ${esc(t('dashboard'))}</a></div>
-    <div class="card">
-      <div class="notice" style="margin-bottom:14px"><span>ⓘ</span><div><b>${esc(t('ai_state'))}.</b> ${esc(t('ai_body'))}</div></div>
-      <label class="f">API key</label>
-      <div class="row"><input id="ai-key" type="password" placeholder="sk-..." value="${esc(u.aiKey||'')}" style="flex:1;min-width:180px">
-        <button class="btn primary" onclick="saveKey()">${esc(t('saved'))}</button></div>
-      <div class="hint">${esc(t('key_saved'))}</div>
-      <div style="margin-top:14px"><button class="btn" disabled>${esc(t('ai_state'))}</button></div>
-    </div></div>`;
-}
-function saveKey(){const u=me();u.aiKey=$('ai-key').value.trim();save();toast(t('key_saved'));}
-function viewAccount(){
-  const u=me();
-  $('app').innerHTML=`<div class="wrap page">
-    <div class="hd"><div><h1>${esc(t('account'))}</h1><p>${esc(u.name)}</p></div>
-      <button class="btn danger" onclick="logout()">${esc(t('logout'))}</button></div>
-    <div class="grid3">
-      <div class="card"><h2>${esc(t('avatar'))}</h2>
-        <div class="row" style="margin-top:10px">
-          <span class="avatar" style="width:54px;height:54px;font-size:17px;background:${u.color}">${esc(u.name.slice(0,2).toUpperCase())}</span>
-          <div class="row" style="gap:6px">${COLORS.map(c=>`<button class="btn sm" style="background:${c};border:0;width:24px;height:24px;padding:0" onclick="setColor('${c}')"></button>`).join('')}</div>
-        </div></div>
-      <div class="card"><h2>${esc(t('credits_left'))}</h2>
-        <div style="font-size:32px;font-weight:800;font-family:Inter,sans-serif;margin:6px 0">${u.credits}</div>
-        <div class="hint">${esc(t('credits_note'))}</div></div>
-      <div class="card"><h2>${esc(t('plan'))} <span class="pill soon" style="margin-inline-start:auto">${esc(t('coming'))}</span></h2>
-        <div class="kv"><span class="k">${esc(t('free'))}</span><span class="v">✓</span></div>
-        <div class="kv"><span class="k">${esc(t('pro'))}</span><span class="v">—</span></div>
-        <div class="hint">${esc(t('plan_note'))}</div></div>
-      <div class="card"><h2>${esc(t('pay'))} <span class="pill soon" style="margin-inline-start:auto">${esc(t('coming'))}</span></h2>
-        <div class="hint">${esc(t('pay_note'))}</div>
-        <button class="btn" disabled style="margin-top:10px">${esc(t('pay'))}</button></div>
-    </div></div>`;
-}
-function setColor(c){const u=me();u.color=c;save();viewAccount();renderTop();}
-
-
-/* ---------------- topic → video (template draft) ---------------- */
-const FORMATS=[
- {id:'tiktok',ar:'تيك توك',en:'TikTok',aspect:'9:16',style:'reels',n:4,target:30,ico:'♫'},
- {id:'reels',ar:'ريلز إنستجرام',en:'Instagram Reels',aspect:'9:16',style:'reels',n:4,target:30,ico:'◎'},
- {id:'shorts',ar:'يوتيوب شورتس',en:'YouTube Shorts',aspect:'9:16',style:'youtube',n:4,target:45,ico:'▶'},
- {id:'ytlong',ar:'يوتيوب طويل',en:'YouTube long-form',aspect:'16:9',style:'youtube',n:7,target:360,ico:'▭'},
- {id:'ad',ar:'إعلان احترافي',en:'Professional ad',aspect:'1:1',style:'ad',n:4,target:30,ico:'◆'},
- {id:'doc',ar:'وثائقي',en:'Documentary',aspect:'16:9',style:'doc',n:6,target:180,ico:'◍'},
- {id:'edu',ar:'تعليمي',en:'Educational',aspect:'16:9',style:'youtube',n:6,target:240,ico:'✎'},
- {id:'cine',ar:'حكي سينمائي',en:'Cinematic storytelling',aspect:'16:9',style:'hollywood',n:6,target:150,ico:'◈'}
-];
-let FMT='tiktok', TOPIC='';
-
-function beatsFor(fmt,topic,en){
-  const t=topic||(en?'this topic':'الموضوع');
-  const H = en?[
-    `${t}: three things nobody tells you before you start.`,
-    `${t} — the part most people get wrong.`,
-    `${t}: stay thirty seconds, you will not see it the same way.`
-  ]:[
-    `${t}: تلات حاجات محدش بيقولهم لك قبل ما تبدأ.`,
-    `${t} — الحكاية مش زي ما هي باينة.`,
-    `${t}: استنى تلاتين ثانية، هتشوفها بشكل تاني.`
-  ];
-  const B = en?[
-    `First: ${t} is not as simple as it looks from the outside.`,
-    `Second: the details are what actually make the difference in ${t}.`,
-    `Third: most people get ${t} wrong because they skip the basics.`,
-    `Fourth: once you try ${t} properly, you understand why people talk about it.`,
-    `Fifth: the cheap version of ${t} costs you more in the end.`
-  ]:[
-    `أول حاجة: ${t} مش بالبساطة اللي بتبان من بره.`,
-    `تاني حاجة: اللي بيفرق فعلًا في ${t} هو التفاصيل الصغيرة.`,
-    `تالت حاجة: أغلب الناس بتغلط في ${t} لأنهم بيبدأوا من غير أساس.`,
-    `رابع حاجة: لما تجرب ${t} صح، هتفهم ليه الناس بتتكلم عنه.`,
-    `خامس حاجة: النسخة الرخيصة من ${t} بتكلفك أكتر في الآخر.`
-  ];
-  const C = en?[
-    `If you want part two about ${t}, say it in the comments.`,
-    `Save this video — the full breakdown on ${t} is coming next.`,
-    `Follow for more on ${t}.`
-  ]:[
-    `لو عايز الجزء التاني عن ${t}، اكتب في الكومنتات.`,
-    `احفظ الفيديو ده، التفاصيل الكاملة عن ${t} جاية.`,
-    `تابعني عشان يوصلك كل جديد عن ${t}.`
-  ];
-  const F = FORMATS.find(x=>x.id===fmt)||FORMATS[0];
-  const out=[H[0]];
-  for(let i=0;i<F.n-2;i++) out.push(B[i%B.length]);
-  out.push(C[fmt==='ad'?2:0]);
-  if(fmt==='ad'&&!en) out.splice(1,0,`خلّي بالك: ${t} بأفضل جودة وبسعر يستاهل.`);
-  return out;
-}
-
-function genFromTopic(){
-  const topic=(TOPIC||'').trim();
-  if(!topic){toast(t('topic_ph'));return;}
-  const F=FORMATS.find(x=>x.id===FMT)||FORMATS[0];
-  const en=(LANG()==='en');
-  const look=en
-    ?'cinematic still frame, violet and blue grade, volumetric light, film grain, no text, no faces'
-    :'لقطة سينمائية ثابتة، تدرج بنفسجي وأزرق، ضوء حجمي، حبيبات فيلم، من غير نص أو وشوش';
-  const cams=['zoom-in','pan-right','zoom-out','pan-left','zoom-in','pan-right','zoom-out'];
-  const lines=beatsFor(F.id,topic,en);
-  const id=uid();
-  S.projects[id]={id,owner:S.session,name:(en?'Draft: ':'مسوّدة: ')+topic.slice(0,40),
-    raw:lines.join('\n'),
-    scenes:lines.map((x,i)=>({text:x,img:x.replace(/[.!؟?…]/g,'').trim()+' — '+look,tr:i===0?'cut':'crossfade',cam:cams[i%cams.length]})),
-    style:F.style,aspect:F.aspect,res:'1080p',voice:(en?'en':'ar-eg'),music:true,subs:true,motion:true,
-    target:F.target,quality:'standard',format:F.id,updated:Date.now()};
-  save();location.hash='#/editor/'+id;
-}
-function setFmt(f){FMT=f;viewDash();}
-
-/* ---------------- in-browser video export (free, no provider) ---------------- */
-const STYLE_BG={hollywood:['#150b2f','#2b1145','#081a33'],doc:['#0d151f','#1b2733','#080f16'],
- ad:['#1a1140','#2b1f6b','#0c0f2c'],youtube:['#0f1b3d','#1c2f68','#080e22'],
- reels:['#2a0f3d','#41165c','#0b0e28'],history:['#241a12','#3b2a19','#100b06']};
-
-function wrapLines(ctx,text,maxW){
-  const words=(text||'').split(/\s+/),lines=[];let cur='';
-  for(const w of words){const t=cur?cur+' '+w:w;if(ctx.measureText(t).width>maxW&&cur){lines.push(cur);cur=w;}else cur=t;}
-  if(cur)lines.push(cur);return lines;
-}
-
-function drawFrame(ctx,W,H,p,t,cols){
-  const scenes=p.scenes;let acc=0,idx=0,local=t;
-  for(let i=0;i<scenes.length;i++){const d=sceneDur(scenes[i]);if(t<acc+d){idx=i;local=t-acc;break;}acc+=d;idx=i;local=d;}
-  const s=scenes[idx],d=sceneDur(s),prog=Math.min(1,Math.max(0,local/d));
-  const g=ctx.createLinearGradient(0,0,W,H);
-  g.addColorStop(0,cols[0]);g.addColorStop(.55,cols[1]);g.addColorStop(1,cols[2]);
-  ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-  const cam=s.cam||'zoom-in';
-  let bx=W/2,by=H/2,rad=Math.min(W,H)*(0.55+0.12*prog);
-  if(cam==='pan-right'){bx=W*(0.3+0.45*prog);}
-  if(cam==='pan-left'){bx=W*(0.75-0.45*prog);}
-  if(cam==='zoom-in'){rad*=0.85+0.3*prog;}
-  if(cam==='zoom-out'){rad*=1.15-0.3*prog;}
-  const rg=ctx.createRadialGradient(bx,by,0,bx,by,rad);
-  rg.addColorStop(0,'rgba(139,92,246,.34)');rg.addColorStop(.55,'rgba(59,130,246,.14)');rg.addColorStop(1,'rgba(0,0,0,0)');
-  ctx.fillStyle=rg;ctx.fillRect(0,0,W,H);
-  const vg=ctx.createRadialGradient(W/2,H/2,Math.min(W,H)*0.25,W/2,H/2,Math.max(W,H)*0.75);
-  vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,'rgba(0,0,0,.72)');
-  ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
-  const fade=Math.max(0,Math.min(1,local/0.45,(d-local)/0.45));
-  const fs=Math.round(Math.min(W,H)*0.058);
-  ctx.font='700 '+fs+'px Tajawal, "Noto Sans Arabic", system-ui, sans-serif';
-  ctx.direction='rtl';ctx.textAlign='center';ctx.textBaseline='middle';
-  const lines=wrapLines(ctx,s.text||'',W*0.84);
-  const lh=fs*1.45,startY=H*0.5-((lines.length-1)*lh)/2;
-  ctx.globalAlpha=fade;
-  lines.forEach((ln,i)=>{
-    const y=startY+i*lh;
-    ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillText(ln,W/2+3,y+3);
-    ctx.fillStyle='#f6f8ff';ctx.fillText(ln,W/2,y);
-  });
-  ctx.globalAlpha=fade*0.7;
-  ctx.direction='ltr';
-  ctx.font='600 '+Math.round(fs*0.44)+'px Inter, system-ui, sans-serif';
-  ctx.fillStyle='#c9b6ff';ctx.fillText((idx+1)+' / '+scenes.length,W/2,H-(fs*0.9));
-  ctx.direction='rtl';
-  ctx.globalAlpha=1;
-}
-
-async function exportVideo(){
-  const p=cur();
-  if(!p.scenes.length){toast(t('need_scenes'));return;}
-  const st=document.getElementById('vid-status');
-  if(typeof MediaRecorder==='undefined'||!HTMLCanvasElement.prototype.captureStream){
-    if(st)st.textContent='المتصفح ده مش بيدعم التسجيل من الصفحة.';toast('unsupported');return;
+  function autoLine(beat, topic, idx, count) {
+    var t = topic;
+    var lines = {
+      hook: 'خد بالك: ' + t + ' — الحكاية مش زي ما تتوقع.',
+      cold: t + '… فيه حاجة بتحصل ومحدش بياخد باله.',
+      setup: 'خلينا نبدأ من الأول: ' + t + '.',
+      build: 'وكل ما الموضوع يتقدّم، ' + t + ' بيبان أوضح.',
+      context: 'عشان نفهم ' + t + '، لازم نشوف السياق.',
+      establish: 'دي الحكاية من جوه: ' + t + '.',
+      point1: 'أول حاجة في ' + t + ' هي التفصيلة اللي بتغيّر كل حاجة.',
+      point2: 'وتاني حاجة: في ' + t + '، التوقيت بيفرق أكتر من المجهود.',
+      point3: 'وتالت حاجة: الناس بتفتكر ' + t + ' أسهل مما هو.',
+      act1: 'في البداية، ' + t + ' كان مجرد فكرة.',
+      act2: 'بعدها بقى ' + t + ' حاجة تانية خالص.',
+      act3: 'وهنا بقى ' + t + ' مش زي الأول.',
+      step1: 'الخطوة الأولى: ابدأ بـ' + t + '.',
+      step2: 'الخطوة التانية: راجع ' + t + ' قبل ما تكمّل.',
+      step3: 'الخطوة التالتة: ثبّت ' + t + ' وامشي.',
+      question: 'إيه اللي بيفرق في ' + t + '؟',
+      product: 'ده ' + t + ' — من أول نظرة.',
+      benefit: 'الفرق اللي بتحسّه: ' + t + ' بيوفر عليك وقت.',
+      problem: 'المشكلة اللي كلنا عارفينها: ' + t + ' بياخد وقت.',
+      proof: 'والدليل إن ' + t + ' بيشتغل مش كلام.',
+      evidence1: 'أول دليل على ' + t + ' موجود قدامنا.',
+      evidence2: 'وتاني دليل بيغيّر الصورة عن ' + t + '.',
+      opening: 'قبل ما نتكلم، شوف ' + t + ' بعينك.',
+      inciting: 'وبعد كده حاجة حصلت غيّرت ' + t + ' كله.',
+      rising: 'وكل خطوة في ' + t + ' كانت بتقرّبنا لحاجة أكبر.',
+      turn: 'وهنا الجو اتقلب في ' + t + '.',
+      climax: 'ودي اللحظة اللي ' + t + ' وصل لها.',
+      payoff: 'وده اللي ' + t + ' بيوصّل له فعلًا.',
+      recap: 'خلاصة ' + t + ' في كلمتين.',
+      resolve: 'و' + t + ' فضل زي ما هو… بس إحنا اتغيّرنا.',
+      close: 'وده آخر حاجة محتاج تعرفها عن ' + t + '.',
+      outro: 'لو ' + t + ' عجبك، في حاجات تانية تستاهل.',
+      cta: 'لو ' + t + ' لمس حاجة فيك، اكتبها في كومنت.'
+    };
+    return lines[beat.id] || (t + ' — مشهد ' + idx + ' من ' + count + '.');
   }
-  const base=p.res==='720p'?1280:1920;
-  let W,H;
-  if(p.aspect==='16:9'){W=base;H=Math.round(base*9/16);}
-  else if(p.aspect==='9:16'){H=base;W=Math.round(base*9/16);}
-  else {W=Math.round(base*0.75);H=W;}
-  W-=W%2;H-=H%2;
-  const cv=document.createElement('canvas');cv.width=W;cv.height=H;
-  const ctx=cv.getContext('2d');
-  const stream=cv.captureStream(30);
-  let ac=null;
-  const AC=window.AudioContext||window.webkitAudioContext;
-  if(p.music&&AC){
-    try{
-      ac=new AC();const dest=ac.createMediaStreamDestination();
-      const master=ac.createGain();master.gain.value=0.15;master.connect(dest);
-      const filt=ac.createBiquadFilter();filt.type='lowpass';filt.frequency.value=950;filt.connect(master);
-      [[110,'sine',0.13],[164.81,'sine',0.10],[220,'triangle',0.05]].forEach(function(cfg){
-        const o=ac.createOscillator();o.type=cfg[1];o.frequency.value=cfg[0];
-        const gg=ac.createGain();gg.gain.value=cfg[2];o.connect(gg);gg.connect(filt);o.start();
+
+  /** estimateDuration(lines, format) -> seconds, before rendering */
+  function estimateDuration(lines, format) {
+    var fmt = FORMATS[format] || FORMATS.shorts;
+    var n = (lines && lines.length) || fmt.beats.length;
+    var chars = (lines || []).reduce(function (a, l) { return a + (l || '').length; }, 0);
+    if (!chars) chars = n * 42;
+    return Math.max(8, Math.round((chars / CHARS_PER_SEC + n * 1.1) * 10) / 10);
+  }
+
+  return {
+    direct: direct,
+    estimateDuration: estimateDuration,
+    FORMATS: FORMATS, STYLES: STYLES, SHOTS: SHOTS, ANGLES: ANGLES,
+    MOVES: MOVES, LIGHT: LIGHT, TRANSITIONS: TRANSITIONS
+  };
+});
+
+/* ---- qc.js ---- */
+/* CINEMA — Quality control: pre-export checks on a project.
+   Pure logic, no DOM. Returns a list of {level:'error'|'warn'|'ok', code, ar, fix}. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.CinemaQC = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  // rough Arabic glyph advance relative to font size (Kufi/Cairo, mid weight)
+  var AR_CHAR_W = 0.52;
+  // subtitle safe area: 90% of width, bottom 20% reserved
+  var SAFE_W = 0.90;
+
+  function textWidthEm(t) { return (t || '').length * AR_CHAR_W; }
+
+  function splitLine(text, maxChars) {
+    var words = (text || '').split(/\s+/), chunks = [], cur = '';
+    for (var i = 0; i < words.length; i++) {
+      var cand = (cur + ' ' + words[i]).trim();
+      if (cand.length <= maxChars || !cur) cur = cand;
+      else { chunks.push(cur); cur = words[i]; }
+    }
+    if (cur) chunks.push(cur);
+    return chunks;
+  }
+
+  /**
+   * check(project) -> {score, pass, issues[]}
+   * project: {
+   *   size:[w,h], fps, targetDuration, quality,
+   *   scenes:[{index,text,duration,image,voice,transition}],
+   *   audio:{music,voicePeak?,musicLevel?},
+   *   captions:{enabled,fontSize,maxChars}
+   * }
+   */
+  function check(project) {
+    var p = project || {};
+    var issues = [];
+    var scenes = p.scenes || [];
+    var W = (p.size && p.size[0]) || 1920, H = (p.size && p.size[1]) || 1080;
+    var fps = p.fps || 30;
+    var target = Number(p.targetDuration) || 0;
+
+    function add(level, code, ar, fix) { issues.push({ level: level, code: code, ar: ar, fix: fix || '' }); }
+
+    // 1) structure
+    if (!scenes.length) add('error', 'no_scenes', 'مفيش مشاهد في المشروع.', 'ولّد خطة مشاهد الأول.');
+    var missingMedia = scenes.filter(function (s) { return !s.image; });
+    if (missingMedia.length) {
+      add('error', 'missing_image',
+        missingMedia.length + ' مشهد من غير صورة (' + missingMedia.map(function (s) { return s.index; }).join('، ') + ').',
+        'ارفع صورة لكل مشهد قبل التصدير.');
+    }
+    var noText = scenes.filter(function (s) { return !(s.text || '').trim(); });
+    if (noText.length) {
+      add('warn', 'empty_text',
+        noText.length + ' مشهد من غير نص تعليق.', 'اكتب سطر لكل مشهد أو اقفل الكابشن.');
+    }
+
+    // 2) timing
+    var sum = scenes.reduce(function (a, s) { return a + (Number(s.duration) || 0); }, 0);
+    var xf = Number(p.xfade || 0);
+    var realTotal = sum - Math.max(0, scenes.length - 1) * xf;
+    if (target > 0) {
+      var dev = Math.abs(realTotal - target) / target;
+      if (dev > 0.2) {
+        add('warn', 'duration_off',
+          'المدة الفعلية ' + realTotal.toFixed(1) + ' ث والمستهدفة ' + target + ' ث (فرق ' + Math.round(dev * 100) + '%).',
+          'عدّل مدد المشاهد أو غيّر المدة المستهدفة.');
+      } else {
+        add('ok', 'duration_ok', 'المدة الفعلية ' + realTotal.toFixed(1) + ' ث قريبة من المستهدفة.');
+      }
+    }
+    scenes.forEach(function (s) {
+      var d = Number(s.duration) || 0;
+      if (d > 0 && d < 1.2) add('warn', 'short_scene', 'مشهد ' + s.index + ' مدته ' + d + ' ث — قصير جدًا للقراءة.', 'خليه ٢ ث على الأقل.');
+      if (d > 14) add('warn', 'long_scene', 'مشهد ' + s.index + ' مدته ' + d + ' ث — طويل على لقطة واحدة.', 'اقسمه لمشهدين.');
+      // speech fit: Arabic narration ~13.5 chars/sec
+      var cps = (s.text || '').length / Math.max(0.5, d);
+      if (cps > 22) add('warn', 'too_fast', 'مشهد ' + s.index + ': النص أسرع من الإلقاء المريح (' + cps.toFixed(1) + ' حرف/ث).', 'طوّل المشهد أو قصّر النص.');
+    });
+
+    // 3) captions: the renderer splits each line into caption chunks, so check
+    //    the chunks (not the whole line) against the safe area, plus readability.
+    var cap = p.captions || {};
+    if (cap.enabled !== false) {
+      var fs = Number(cap.fontSize) || Math.round(H * 0.0537); // 58px at 1080p
+      var maxChars = Number(cap.maxChars) || 42;
+      var overflow = [], tooMany = [], tooBrief = [];
+      scenes.forEach(function (s) {
+        var t = (s.text || '').trim();
+        if (!t) return;
+        var chunks = splitLine(t, maxChars);
+        chunks.forEach(function (c) {
+          if (textWidthEm(c) * fs > W * SAFE_W) overflow.push(s.index);
+        });
+        if (chunks.length > 3) tooMany.push(s.index);
+        var per = (Number(s.duration) || 0) / chunks.length;
+        if (per < 0.9) tooBrief.push(s.index);
       });
-      const lfo=ac.createOscillator();lfo.frequency.value=0.09;
-      const lg=ac.createGain();lg.gain.value=0.04;lfo.connect(lg);lg.connect(master.gain);lfo.start();
-      dest.stream.getAudioTracks().forEach(function(tr){stream.addTrack(tr);});
-    }catch(e){ac=null;}
-  }
-  const mimes=['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'];
-  const mime=mimes.filter(function(m){try{return MediaRecorder.isTypeSupported(m);}catch(e){return false;};})[0]||'';
-  const rec=new MediaRecorder(stream,mime?{mimeType:mime,videoBitsPerSecond:3500000}:undefined);
-  const chunks=[];rec.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data);};
-  const stopped=new Promise(function(r){rec.onstop=r;});
-  rec.start(250);
-  const total=projTotal(p),cols=STYLE_BG[p.style]||STYLE_BG.hollywood,t0=performance.now();
-  await new Promise(function(res){
-    (function loop(){
-      const el=(performance.now()-t0)/1000;
-      if(el>=total){res();return;}
-      drawFrame(ctx,W,H,p,el,cols);
-      if(st)st.textContent='جاري التصدير… '+Math.round(el)+'/'+Math.round(total)+' ث';
-      requestAnimationFrame(loop);
-    })();
-  });
-  rec.stop();await stopped;if(ac)ac.close();
-  const type=mime||'video/webm';
-  const blob=new Blob(chunks,{type});
-  const ext=type.indexOf('mp4')>=0?'mp4':'webm';
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement('a');a.href=url;
-  a.download=(p.name||'cinema').replace(/[^\w\u0600-\u06FF\- ]+/g,'').slice(0,40)+'.'+ext;
-  document.body.appendChild(a);a.click();a.remove();
-  setTimeout(function(){URL.revokeObjectURL(url);},6000);
-  if(st)st.textContent='تم: '+(blob.size/1048576).toFixed(1)+' ميجا · '+ext.toUpperCase()+' · '+Math.round(total)+' ث';
-  toast(t('saved'));
-  return blob;
-}
+      var uniq = function (a) { return a.filter(function (v, i) { return a.indexOf(v) === i; }); };
+      if (uniq(overflow).length) {
+        add('warn', 'caption_overflow',
+          'سطر ترجمة أوسع من آمن الكادر في مشاهد: ' + uniq(overflow).join('، ') + '.', 'قصّر السطر أو صغّر حجم الخط.');
+      }
+      if (uniq(tooMany).length) {
+        add('warn', 'caption_too_many',
+          'أكتر من ٣ أسطر ترجمة في مشهد ' + uniq(tooMany).join('، ') + '.', 'اقسم المشهد.');
+      }
+      if (uniq(tooBrief).length) {
+        add('warn', 'caption_too_brief',
+          'سطر الترجمة بيظهر أقل من ٠.٩ ث في مشاهد ' + uniq(tooBrief).join('، ') + '.', 'طوّل المشهد أو قصّر النص.');
+      }
+      if (!uniq(overflow).length && !uniq(tooMany).length && !uniq(tooBrief).length) {
+        add('ok', 'caption_fit', 'كل أسطر الترجمة جوه آمن الكادر وبوقت كافٍ للقراءة.');
+      }
+    }
 
-/* ---------------- boot ---------------- */
-setLang(S.lang||'ar');
+    // 4) audio
+    var a = p.audio || {};
+    if (a.voicePeak != null && a.voicePeak > 0.99) {
+      add('warn', 'voice_clipping', 'التعليق الصوتي قريب من القص (peak ' + a.voicePeak.toFixed(2) + ').', 'نزّل مستوى التعليق ٢–٣ ديسبل.');
+    }
+    if (a.music && a.musicLevel != null && a.musicLevel > 0.6) {
+      add('warn', 'music_loud', 'الموسيقى عالية وممكن تغطي التعليق.', 'نزّل الموسيقى تحت ٤٠٪ أو شغّل الـducking.');
+    }
+    var withVoice = scenes.filter(function (s) { return s.voice; }).length;
+    if (scenes.length && withVoice === 0) {
+      add('warn', 'no_voice', 'مفيش تعليق صوتي في أي مشهد — الفيلم هيطلع موسيقى بس.', 'ارفع WAV للتعليق.');
+    } else if (withVoice > 0 && withVoice < scenes.length) {
+      add('warn', 'partial_voice', withVoice + ' من ' + scenes.length + ' مشهد عندهم تعليق صوتي.', 'كمّل باقي المشاهد أو اقفل الصوت فيها.');
+    }
+
+    // 5) technical consistency
+    if (fps < 24) add('warn', 'low_fps', 'معدل الفريمات ' + fps + ' — الحركة هتطلع متقطعة.', 'استخدم ٢٤ أو ٣٠.');
+    if (p.quality === '4k') add('warn', 'no_4k', '4K مش متاح في البايبلاين الحالي.', 'استخدم 1080p.');
+    var aspect = W / H;
+    var allowed = [16 / 9, 9 / 16, 1];
+    if (!allowed.some(function (a2) { return Math.abs(a2 - aspect) < 0.02; })) {
+      add('warn', 'odd_aspect', 'الأبعاد ' + W + '×' + H + ' مش 16:9 ولا 9:16 ولا 1:1.', 'اختار أبعاد قياسية.');
+    }
+
+    var errors = issues.filter(function (i) { return i.level === 'error'; }).length;
+    var warns = issues.filter(function (i) { return i.level === 'warn'; }).length;
+    var score = Math.max(0, 100 - errors * 34 - warns * 7);
+    return { pass: errors === 0, score: score, errors: errors, warnings: warns, issues: issues };
+  }
+
+  return { check: check, textWidthEm: textWidthEm, splitLine: splitLine };
+});
+
+/* ---- app_core.js ---- */
+/* CINEMA v6 — core: state, storage, router, dashboard, projects, exports.
+   No frameworks, no network. Everything runs in the browser. */
+(function () {
+  'use strict';
+
+  var KEY = 'cinema6.state.v1';
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+
+  function uid(p) { return (p || 'id') + '-' + Math.random().toString(36).slice(2, 9); }
+  function nowISO() { return new Date().toISOString(); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function mmss(t) {
+    t = Math.max(0, Math.round(Number(t) || 0));
+    return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0');
+  }
+  function bytes(n) {
+    if (!n) return '0';
+    if (n < 1024) return n + ' بايت';
+    if (n < 1048576) return (n / 1024).toFixed(0) + ' كيلو';
+    return (n / 1048576).toFixed(1) + ' ميجا';
+  }
+  function when(iso) {
+    try {
+      var d = new Date(iso);
+      return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' }) + ' · ' +
+        d.toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' });
+    } catch (e) { return iso; }
+  }
+
+  // ---------------- state ----------------
+  var S = {
+    user: { name: 'عمر', initial: 'ع', credits: 50 },
+    projects: [],
+    current: null
+  };
+
+  function load() {
+    try {
+      var raw = localStorage.getItem(KEY);
+      if (raw) {
+        var o = JSON.parse(raw);
+        if (o && o.projects) { S.user = o.user || S.user; S.projects = o.projects; }
+      }
+    } catch (e) { console.warn('load failed', e); }
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify({ user: S.user, projects: S.projects })); }
+    catch (e) { toast('مش قادر أحفظ المشروع — مساحة المتصفح اتملّت. امسح مشاريع قديمة.'); }
+  }
+
+  // ---------------- IndexedDB for heavy assets ----------------
+  var DB = null;
+  function db() {
+    if (DB) return Promise.resolve(DB);
+    return new Promise(function (res, rej) {
+      var rq = indexedDB.open('cinema6', 1);
+      rq.onupgradeneeded = function () { rq.result.createObjectStore('assets'); };
+      rq.onsuccess = function () { DB = rq.result; res(DB); };
+      rq.onerror = function () { rej(rq.error); };
+    });
+  }
+  function assetPut(k, v) { return db().then(function (d) { return new Promise(function (res, rej) { var t = d.transaction('assets', 'readwrite'); t.objectStore('assets').put(v, k); t.oncomplete = res; t.onerror = function () { rej(t.error); }; }); }); }
+  function assetGet(k) { return db().then(function (d) { return new Promise(function (res, rej) { var t = d.transaction('assets', 'readonly'); var r = t.objectStore('assets').get(k); r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; }); }); }
+  function assetDel(k) { return db().then(function (d) { return new Promise(function (res) { var t = d.transaction('assets', 'readwrite'); t.objectStore('assets').delete(k); t.oncomplete = res; }); }); }
+
+  // ---------------- UI helpers ----------------
+  function toast(msg, ms) {
+    var host = $('#toastHost');
+    var el = document.createElement('div');
+    el.className = 'toast';
+    el.textContent = msg;
+    host.appendChild(el);
+    setTimeout(function () { el.remove(); }, ms || 3800);
+  }
+  function modal(html, onMount) {
+    var host = $('#modalHost');
+    host.innerHTML = '<div class="modal"><div class="box">' + html + '</div></div>';
+    host.querySelector('.modal').addEventListener('click', function (e) {
+      if (e.target.classList.contains('modal')) host.innerHTML = '';
+    });
+    if (onMount) onMount(host);
+  }
+  function closeModal() { $('#modalHost').innerHTML = ''; }
+  function download(name, blob) {
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url; a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+  }
+
+  // ---------------- minimal ZIP (store only) ----------------
+  var CRC_T = (function () {
+    var t = new Uint32Array(256);
+    for (var n = 0; n < 256; n++) {
+      var c = n;
+      for (var k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+      t[n] = c >>> 0;
+    }
+    return t;
+  })();
+  function crc32(u8) {
+    var c = 0xFFFFFFFF;
+    for (var i = 0; i < u8.length; i++) c = CRC_T[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
+    return (c ^ 0xFFFFFFFF) >>> 0;
+  }
+  function zip(files) {
+    // files: [{name, data:Uint8Array}]
+    var enc = new TextEncoder();
+    var chunks = [], central = [], offset = 0;
+    function u16(v) { return [v & 255, (v >> 8) & 255]; }
+    function u32(v) { return [v & 255, (v >> 8) & 255, (v >> 16) & 255, (v >>> 24) & 255]; }
+    files.forEach(function (f) {
+      var name = enc.encode(f.name), data = f.data, crc = crc32(data);
+      var local = [].concat(u32(0x04034b50), u16(20), u16(0), u16(0), u16(0), u16(0),
+        u32(crc), u32(data.length), u32(data.length), u16(name.length), u16(0));
+      chunks.push(new Uint8Array(local), name, data);
+      central.push({ name: name, crc: crc, size: data.length, off: offset });
+      offset += local.length + name.length + data.length;
+    });
+    var cdStart = offset, cd = [];
+    central.forEach(function (c) {
+      var h = [].concat(u32(0x02014b50), u16(20), u16(20), u16(0), u16(0), u16(0), u16(0),
+        u32(c.crc), u32(c.size), u32(c.size), u16(c.name.length), u16(0), u16(0),
+        u16(0), u16(0), u32(0), u32(c.off));
+      cd.push(new Uint8Array(h), c.name);
+      cdStart += 0;
+      offset += h.length + c.name.length;
+    });
+    var cdSize = offset - cdStart;
+    var end = new Uint8Array([].concat(u32(0x06054b50), u16(0), u16(0),
+      u16(central.length), u16(central.length), u32(cdSize), u32(cdStart), u16(0)));
+    return new Blob(chunks.concat(cd, [end]), { type: 'application/zip' });
+  }
+
+  // ---------------- project helpers ----------------
+  function blankProject(tool) {
+    var t = TOOLS.find(function (x) { return x.id === tool; }) || TOOLS[0];
+    return {
+      id: uid('prj'), tool: t.id, toolName: t.name,
+      name: '', topic: '', format: t.format, style: t.style,
+      quality: '1080p', aspect: t.aspect || '16:9',
+      targetDuration: t.duration || 30, seed: Math.floor(Math.random() * 9999) + 1,
+      createdAt: nowISO(), updatedAt: nowISO(),
+      plan: null, scenes: [],
+      audio: { musicName: '', musicLevel: 0.42, voiceLevel: 1, duck: true, sfx: true },
+      captions: { enabled: true, fontSize: 58, maxChars: 42 },
+      versions: [], exports: []
+    };
+  }
+  function findProject(id) { return S.projects.find(function (p) { return p.id === id; }); }
+  function upsert(p) {
+    p.updatedAt = nowISO();
+    var i = S.projects.findIndex(function (x) { return x.id === p.id; });
+    if (i < 0) S.projects.unshift(p); else S.projects[i] = p;
+    save();
+  }
+  function snapshot(p, label) {
+    var copy = JSON.parse(JSON.stringify(p));
+    copy.versions = []; copy.exports = [];
+    p.versions = p.versions || [];
+    p.versions.unshift({ at: nowISO(), label: label || 'نسخة', snap: copy });
+    p.versions = p.versions.slice(0, 12);
+  }
+  function addExport(p, rec) {
+    p.exports = p.exports || [];
+    p.exports.unshift(Object.assign({ at: nowISO() }, rec));
+    p.exports = p.exports.slice(0, 40);
+  }
+
+  // ---------------- tools catalogue (Idea 6 dashboard) ----------------
+  var TOOLS = [
+    { id: 'oneclick', name: 'فيلم بضغطة واحدة', ic: '⚡', format: 'cine', style: 'hollywood', duration: 60, aspect: '16:9',
+      desc: 'اكتب الموضوع، والاستوديو يبني خطة الإخراج والمشاهد والترجمة ويجهّز التصدير.',
+      st: 'ok', stTxt: 'شغال' },
+    { id: 'cine', name: 'مولّد فيلم سينمائي', ic: '🎬', format: 'cine', style: 'hollywood', duration: 90, aspect: '16:9',
+      desc: 'إخراج كامل: زوايا، إضاءة، إيقاع، تصحيح ألوان، انتقالات.', st: 'ok', stTxt: 'شغال' },
+    { id: 'youtube', name: 'صانع فيديو يوتيوب', ic: '▶', format: 'ytlong', style: 'youtube', duration: 180, aspect: '16:9',
+      desc: 'بنية يوتيوب: افتتاحية، مقدمة، فصول، خاتمة.', st: 'ok', stTxt: 'شغال' },
+    { id: 'tiktok', name: 'تيك توك وريلز', ic: '♫', format: 'tiktok', style: 'reels', duration: 30, aspect: '9:16',
+      desc: 'عمودي ٩:١٦، هوك في أول ثانية، إيقاع سريع.', st: 'ok', stTxt: 'شغال' },
+    { id: 'ad', name: 'استوديو الإعلانات', ic: '◈', format: 'ad', style: 'ad', duration: 30, aspect: '16:9',
+      desc: 'هوك، مشكلة، منتج، فايدة، دليل، دعوة — بألوان مستخرجة من صورة المنتج.', st: 'ok', stTxt: 'شغال' },
+    { id: 'i2v', name: 'صورة إلى فيديو', ic: '▣', format: 'cine', style: 'cinematic', duration: 20, aspect: '16:9',
+      desc: 'ارفع صورة، والاستوديو يحرّكها (زوم/بان) بستايل وترجمة.', st: 'ok', stTxt: 'شغال' },
+    { id: 't2v', name: 'نص إلى فيديو', ic: '✎', format: 'shorts', style: 'night', duration: 30, aspect: '16:9',
+      desc: 'من نص لخطة مشاهد مصوّرة + ترجمة + تصدير. مش توليد لقطات AI.', st: 'ok', stTxt: 'شغال' },
+    { id: 'voice', name: 'استوديو الصوت العربي', ic: '🎙', format: 'shorts', style: 'neutral', duration: 30, aspect: '16:9',
+      desc: 'معاينة أصوات الجهاز (مصري/خليجي/إنجليزي) + رفع WAV للتعليق النهائي.', st: 'partial', stTxt: 'جزئي' },
+    { id: 'editor', name: 'محرر الفيديو', ic: '✂', format: 'cine', style: 'neutral', duration: 60, aspect: '16:9',
+      desc: 'تايم لاين متعدد المسارات، مدد، انتقالات، حركة، ألوان، صوت.', st: 'ok', stTxt: 'شغال' },
+    { id: 'subs', name: 'الترجمة والدبلجة', ic: '💬', format: 'shorts', style: 'neutral', duration: 30, aspect: '16:9',
+      desc: 'ترجمة متزامنة محروقة + تصدير SRT. الدبلجة الآلية محتاجة مزوّد.', st: 'partial', stTxt: 'جزئي' },
+    { id: 'shorts', name: 'مولّد الشورتس', ic: '⚡', format: 'shorts', style: 'reels', duration: 30, aspect: '9:16',
+      desc: 'ارفع فيديو طويل، نلاقي قمم الصوت، ونقطّع مقاطع عمودية بترجمة.', st: 'ok', stTxt: 'شغال' },
+    { id: '4k', name: 'تصدير 4K', ic: '4K', format: 'cine', style: 'hollywood', duration: 60, aspect: '16:9',
+      desc: 'التصدير 4K محتاج رندر على سيرفر أو جهاز قوي — مش متاح من المتصفح.', st: 'paid', stTxt: 'محتاج مزوّد' }
+  ];
+
+  // ---------------- router ----------------
+  var routes = {};
+  function go(hash) { if (location.hash === hash) render(); else location.hash = hash; }
+  function render() {
+    var h = (location.hash || '#/dash').replace(/^#\/?/, '');
+    var parts = h.split('/');
+    var root = parts[0] || 'dash';
+    $$('#nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.r === root); });
+    $('#creditN').textContent = S.user.credits;
+    $('#who').textContent = S.user.initial;
+    var view = $('#view');
+    view.innerHTML = '';
+    if (routes[root]) routes[root](view, parts.slice(1));
+    else routes.dash(view, []);
+    window.scrollTo(0, 0);
+  }
+
+  function setCrumb(t) { $('#crumb').textContent = t; }
+  function setStatus(t, cls) {
+    var c = $('#statusChip');
+    c.textContent = t;
+    c.className = 'chip' + (cls ? ' ' + cls : '');
+  }
+
+  // ---------------- views: dashboard ----------------
+  routes.dash = function (view) {
+    setCrumb('لوحة التحكم');
+    var totalExports = S.projects.reduce(function (a, p) { return a + (p.exports || []).length; }, 0);
+    var totalScenes = S.projects.reduce(function (a, p) { return a + (p.scenes || []).length; }, 0);
+    view.innerHTML =
+      '<h1>استوديو الفيديو</h1>' +
+      '<p class="muted" style="margin-top:6px">كل الأدوات في مكان واحد. خط الإنتاج بيشتغل في متصفحك: خطة إخراج، ستوري بورد، تايم لاين، فحص جودة، وتصدير.</p>' +
+      '<div class="grid g4" style="margin:18px 0">' +
+        '<div class="stat"><b>' + S.projects.length + '</b><span>مشاريع</span></div>' +
+        '<div class="stat"><b>' + totalScenes + '</b><span>مشهد جاهز</span></div>' +
+        '<div class="stat"><b>' + totalExports + '</b><span>تصدير</span></div>' +
+        '<div class="stat"><b>' + S.user.credits + '</b><span>كريدت</span></div>' +
+      '</div>' +
+      '<div class="card">' +
+        '<div class="row between" style="margin-bottom:14px"><h2>ابدأ من أداة</h2>' +
+        '<a class="btn sm ghost" href="#/tools">كل الأدوات ←</a></div>' +
+        '<div class="tools" id="quickTools"></div>' +
+      '</div>' +
+      '<div class="card" id="recentCard"></div>';
+    var qt = $('#quickTools');
+    TOOLS.slice(0, 6).forEach(function (t) { qt.appendChild(toolCard(t)); });
+    renderRecent();
+  };
+
+  function renderRecent() {
+    var card = $('#recentCard');
+    if (!card) return;
+    if (!S.projects.length) {
+      card.innerHTML = '<h2>مفيش مشاريع بعد</h2><p class="muted tiny" style="margin-top:6px">اختار أداة من فوق، اكتب الموضوع، والاستوديو يبني خطة المشاهد.</p>';
+      return;
+    }
+    card.innerHTML = '<div class="row between" style="margin-bottom:12px"><h2>آخر المشاريع</h2>' +
+      '<a class="btn sm ghost" href="#/projects">الكل ←</a></div>' +
+      '<table><thead><tr><th>المشروع</th><th>الأداة</th><th>المشاهد</th><th>المدة</th><th>آخر تعديل</th><th></th></tr></thead><tbody>' +
+      S.projects.slice(0, 5).map(function (p) {
+        return '<tr><td><b>' + esc(p.name || p.topic || 'بدون اسم') + '</b></td>' +
+          '<td class="muted tiny">' + esc(p.toolName) + '</td>' +
+          '<td>' + (p.scenes || []).length + '</td>' +
+          '<td class="ltr">' + mmss((p.plan && p.plan.totalDuration) || 0) + '</td>' +
+          '<td class="muted tiny">' + when(p.updatedAt) + '</td>' +
+          '<td><a class="btn sm" href="#/p/' + p.id + '/plan">افتح</a></td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+
+  function toolCard(t) {
+    var el = document.createElement('div');
+    el.className = 'tool';
+    el.innerHTML = '<span class="st tag ' + (t.st === 'ok' ? 'ok' : t.st === 'partial' ? 'warn' : 'paid') + '">' + t.stTxt + '</span>' +
+      '<div class="ic">' + t.ic + '</div><h3>' + esc(t.name) + '</h3><p>' + esc(t.desc) + '</p>';
+    el.addEventListener('click', function () { openTool(t.id); });
+    return el;
+  }
+
+  function openTool(id) {
+    var t = TOOLS.find(function (x) { return x.id === id; });
+    if (!t) return;
+    if (id === '4k') {
+      modal('<h2>تصدير 4K</h2><p class="muted" style="margin-top:8px">الرندر 4K من المتصفح مش عملي: الذاكرة والوقت مش كفاية، والتصدير الحالي WebM 720p/1080p. الطريق الحقيقي لـ4K هو حزمة FFmpeg — تنزّلها من صفحة التصدير وتشغّلها على جهازك.</p>' +
+        '<div class="row" style="margin-top:16px"><button class="btn primary" id="m4k">افتح صفحة التصدير</button><button class="btn ghost" id="mclose">تمام</button></div>',
+        function (host) {
+          $('#m4k', host).onclick = function () { closeModal(); go('#/exports'); };
+          $('#mclose', host).onclick = closeModal;
+        });
+      return;
+    }
+    if (id === 'shorts') { go('#/shorts'); return; }
+    if (id === 'voice') { go('#/voice'); return; }
+    var p = blankProject(id);
+    p.name = '';
+    S.current = p;
+    go('#/p/' + p.id + '/brief');
+  }
+
+  // ---------------- views: tools ----------------
+  routes.tools = function (view) {
+    setCrumb('الأدوات');
+    view.innerHTML = '<h1>كل الأدوات</h1><p class="muted" style="margin-top:6px">اضغط أي أداة تفتح مسار كامل: موجز → خطة إخراج → ستوري بورد → تعديل → فحص جودة → تصدير.</p>' +
+      '<div class="tools" id="allTools" style="margin-top:18px"></div>';
+    var host = $('#allTools');
+    TOOLS.forEach(function (t) { host.appendChild(toolCard(t)); });
+  };
+
+  // ---------------- views: projects ----------------
+  routes.projects = function (view) {
+    setCrumb('المشاريع');
+    view.innerHTML = '<div class="row between"><h1>المشاريع</h1><button class="btn primary" id="newPrj">+ مشروع جديد</button></div>' +
+      '<div class="card" style="margin-top:16px" id="prjList"></div>';
+    $('#newPrj').onclick = function () { go('#/tools'); };
+    var list = $('#prjList');
+    if (!S.projects.length) { list.innerHTML = '<p class="muted">مفيش مشاريع محفوظة.</p>'; return; }
+    list.innerHTML = '<table><thead><tr><th>الاسم</th><th>الأداة</th><th>المشاهد</th><th>الحالة</th><th>آخر تعديل</th><th></th></tr></thead><tbody>' +
+      S.projects.map(function (p) {
+        var hasPlan = !!(p.plan && p.plan.scenes && p.plan.scenes.length);
+        return '<tr><td><b>' + esc(p.name || p.topic || 'بدون اسم') + '</b><div class="tiny dim">' + esc((p.topic || '').slice(0, 60)) + '</div></td>' +
+          '<td class="tiny muted">' + esc(p.toolName) + '</td>' +
+          '<td>' + (p.scenes || []).length + '</td>' +
+          '<td>' + (hasPlan ? '<span class="tag ok">خطة جاهزة</span>' : '<span class="tag warn">موجز</span>') + '</td>' +
+          '<td class="tiny muted">' + when(p.updatedAt) + '</td>' +
+          '<td class="row" style="gap:6px"><a class="btn sm" href="#/p/' + p.id + '/plan">افتح</a>' +
+          '<button class="btn sm ghost" data-del="' + p.id + '">حذف</button></td></tr>';
+      }).join('') + '</tbody></table>';
+    $$('[data-del]', list).forEach(function (b) {
+      b.onclick = function () {
+        var id = b.dataset.del;
+        modal('<h2>حذف مشروع؟</h2><p class="muted" style="margin-top:8px">ده هيحذف المشروع ونسخه من المتصفح.</p>' +
+          '<div class="row" style="margin-top:16px"><button class="btn primary" id="yes">احذف</button><button class="btn ghost" id="no">إلغاء</button></div>',
+          function (host) {
+            $('#yes', host).onclick = function () {
+              S.projects = S.projects.filter(function (x) { return x.id !== id; });
+              save(); closeModal(); render();
+            };
+            $('#no', host).onclick = closeModal;
+          });
+      };
+    });
+  };
+
+  // ---------------- views: exports ----------------
+  routes.exports = function (view) {
+    setCrumb('سجل التصدير');
+    var all = [];
+    S.projects.forEach(function (p) { (p.exports || []).forEach(function (e) { all.push(Object.assign({ p: p }, e)); }); });
+    all.sort(function (a, b) { return a.at < b.at ? 1 : -1; });
+    view.innerHTML = '<h1>سجل التصدير</h1>' +
+      '<p class="muted" style="margin-top:6px">كل تصدير بيتسجل هنا: النوع، الحجم، والمشروع. تصدير المتصفح بيطلع WebM؛ الـMP4 بيطلع من حزمة FFmpeg.</p>' +
+      '<div class="card" style="margin-top:16px">' +
+      (all.length ? '<table><thead><tr><th>الملف</th><th>النوع</th><th>الحجم</th><th>المشروع</th><th>التاريخ</th></tr></thead><tbody>' +
+        all.map(function (e) {
+          return '<tr><td class="ltr">' + esc(e.name || '—') + '</td><td>' + esc(e.kind === 'webm' ? 'WebM' : e.kind === 'zip' ? 'حزمة FFmpeg' : e.kind === 'srt' ? 'SRT' : esc(e.kind)) + '</td>' +
+            '<td class="ltr">' + (e.size ? bytes(e.size) : '—') + '</td>' +
+            '<td class="tiny muted">' + esc(e.p.name || e.p.topic || '—') + '</td>' +
+            '<td class="tiny muted">' + when(e.at) + '</td></tr>';
+        }).join('') + '</tbody></table>'
+        : '<p class="muted">مفيش تصدير لسه.</p>') + '</div>';
+  };
+
+  // ---------------- views: account ----------------
+  routes.account = function (view) {
+    setCrumb('الحساب');
+    view.innerHTML = '<h1>الحساب</h1>' +
+      '<div class="card" style="margin-top:16px"><div class="row between"><div><h2>' + esc(S.user.name) + '</h2>' +
+      '<p class="muted tiny">الحساب محلي على الجهاز ده. مفيش سيرفر ومفيش رفع لمشاريعك.</p></div>' +
+      '<span class="chip"><b>' + S.user.credits + '</b> كريدت</span></div>' +
+      '<div class="sep"></div>' +
+      '<h3>خطة الاشتراك</h3><p class="muted tiny" style="margin-top:4px">الخطط المدفوعة والدفع محتاجين مزوّد (Stripe أو ما شبه). مش مفعّل.</p>' +
+      '<div class="row" style="margin-top:12px"><button class="btn" disabled>ترقية — قريبًا</button>' +
+      '<button class="btn ghost" id="wipe">امسح بيانات المتصفح</button></div></div>' +
+      '<div class="card"><h3>اللي شغال فعلًا</h3><ul class="muted tiny" style="margin:8px 0 0;padding-inline-start:18px;line-height:2">' +
+      '<li>خطة إخراج آلية (زوايا، لقطات، إضاءة، إيقاع) — محرك قواعد حقيقي، مش موديل.</li>' +
+      '<li>ستوري بورد + تصدير PNG.</li>' +
+      '<li>تايم لاين متعدد المسارات وتعديل المشاهد.</li>' +
+      '<li>فحص جودة قبل التصدير.</li>' +
+      '<li>تصدير WebM من المتصفح + حزمة FFmpeg لملف MP4.</li>' +
+      '<li>مولّد مؤثرات صوتية إجرائي (WAV).</li>' +
+      '<li>تقطيع شورتس من فيديو طويل بتعرّف على قمم الصوت.</li>' +
+      '</ul></div>';
+    $('#wipe').onclick = function () {
+      modal('<h2>مسح البيانات؟</h2><p class="muted" style="margin-top:8px">هيمسح كل المشاريع والنسخ من المتصفح.</p>' +
+        '<div class="row" style="margin-top:16px"><button class="btn primary" id="y">امسح</button><button class="btn ghost" id="n">إلغاء</button></div>',
+        function (host) {
+          $('#y', host).onclick = function () { localStorage.removeItem(KEY); S.projects = []; save(); closeModal(); render(); };
+          $('#n', host).onclick = closeModal;
+        });
+    };
+  };
+
+  // ---------------- boot ----------------
+  window.CINEMA = {
+    S: S, $: $, $$: $$, uid: uid, esc: esc, mmss: mmss, bytes: bytes, when: when,
+    load: load, save: save, upsert: upsert, findProject: findProject, blankProject: blankProject,
+    snapshot: snapshot, addExport: addExport, toast: toast, modal: modal, closeModal: closeModal,
+    download: download, zip: zip, assetPut: assetPut, assetGet: assetGet, assetDel: assetDel,
+    go: go, render: render, routes: routes, setCrumb: setCrumb, setStatus: setStatus,
+    TOOLS: TOOLS, openTool: openTool, toolCard: toolCard, renderRecent: renderRecent
+  };
+
+  load();
+  window.addEventListener('hashchange', render);
+  document.addEventListener('DOMContentLoaded', function () { render(); });
+  if (document.readyState !== 'loading') render();
+})();
+
+/* ---- app_studio.js ---- */
+/* CINEMA v6 — studio flow: brief -> director plan -> storyboard -> editor -> QC */
+(function () {
+  'use strict';
+  var C = window.CINEMA;
+  var $ = C.$, $$ = C.$$, esc = C.esc, mmss = C.mmss;
+
+  var MOTIONS = [
+    ['zoom-in', 'زوم داخل'], ['zoom-out', 'زوم بره'], ['pan-right', 'بان يمين'],
+    ['pan-left', 'بان شمال'], ['tilt-up', 'تلت فوق'], ['tilt-down', 'تلت تحت'], ['static', 'ثابت']
+  ];
+  var TRANS = [['fade', 'تلاشي'], ['dissolve', 'ديزولف'], ['slideleft', 'انزلاق'], ['wipeleft', 'مسح'], ['circleopen', 'دائرة']];
+  var ASPECTS = [['16:9', '16:9 أفقي'], ['9:16', '9:16 عمودي'], ['1:1', '1:1 مربع']];
+  var QUAL = [['720p', '720p'], ['1080p', '1080p'], ['4k', '4K (مش متاح)']];
+  var STYLES = [['hollywood', 'هوليوود'], ['documentary', 'وثائقي'], ['ad', 'إعلان'], ['youtube', 'يوتيوب'],
+    ['reels', 'ريلز'], ['history', 'حكاية تاريخية'], ['night', 'ليل'], ['neutral', 'محايد']];
+  var FORMATS = [['cine', 'سينمائي'], ['ytlong', 'يوتيوب طويل'], ['tiktok', 'تيك توك'], ['reels', 'ريلز'],
+    ['shorts', 'شورتس'], ['ad', 'إعلان'], ['doc', 'وثائقي'], ['edu', 'تعليمي']];
+
+  function opts(list, cur) {
+    return list.map(function (o) {
+      return '<option value="' + o[0] + '"' + (o[0] === cur ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+    }).join('');
+  }
+  function stageBar(p, active) {
+    var st = [['brief', 'الموجز'], ['plan', 'خطة الإخراج'], ['board', 'ستوري بورد'], ['edit', 'تعديل'], ['qc', 'فحص'], ['export', 'تصدير']];
+    var order = st.map(function (s) { return s[0]; });
+    var ai = order.indexOf(active);
+    return '<div class="steps">' + st.map(function (s, i) {
+      var cls = s[0] === active ? 'on' : (i < ai ? 'done' : '');
+      var ok = (s[0] === 'brief') || (p.plan && p.plan.scenes && p.plan.scenes.length);
+      var href = ok ? '#/p/' + p.id + '/' + s[0] : 'javascript:void 0';
+      return '<a class="step ' + cls + '" href="' + href + '"><b>' + (i < ai ? '✓' : i + 1) + '</b>' + s[1] + '</a>';
+    }).join('') + '</div>';
+  }
+  function head(p, title, sub) {
+    return '<div class="row between" style="margin-bottom:4px"><div><h1>' + esc(title) + '</h1>' +
+      (sub ? '<p class="muted tiny" style="margin-top:4px">' + esc(sub) + '</p>' : '') + '</div>' +
+      '<div class="row"><span class="chip">' + esc(p.toolName) + '</span>' +
+      (p.plan ? '<span class="chip ltr">' + mmss(p.plan.totalDuration) + '</span>' : '') + '</div></div>';
+  }
+
+  // ---------------------------------------------------------------- brief
+  C.routes.p = function (view, parts) {
+    var id = parts[0], stage = parts[1] || 'brief';
+    var p = C.findProject(id) || (C.S.current && C.S.current.id === id ? C.S.current : null);
+    if (!p) {
+      view.innerHTML = '<div class="card"><h2>المشروع مش موجود</h2><p class="muted" style="margin-top:8px">يمكن اتحذف من المتصفح.</p>' +
+        '<div class="row" style="margin-top:14px"><a class="btn primary" href="#/projects">المشاريع</a></div></div>';
+      return;
+    }
+    if (!C.findProject(id)) C.S.projects.unshift(p);
+    C.setCrumb(p.name || 'مشروع جديد');
+    if (stage === 'plan' && !(p.plan && p.plan.scenes)) stage = 'brief';
+    var fn = { brief: brief, plan: plan, board: board, edit: edit, qc: qc, export: exportView }[stage];
+    if (!fn) { stage = 'brief'; fn = brief; }
+    fn(view, p);
+  };
+
+  function brief(view, p) {
+    view.innerHTML = stageBar(p, 'brief') + head(p, 'موجز المشروع', 'اكتب الموضوع واختار الشكل، والاستوديو يبني خطة إخراج كاملة.') +
+      '<div class="card"><div class="grid g2">' +
+        '<div><label class="f">اسم المشروع</label><input type="text" id="b_name" value="' + esc(p.name) + '" placeholder="مثال: مدينة ما بتنامش"></div>' +
+        '<div><label class="f">الموضوع / الفكرة</label><input type="text" id="b_topic" value="' + esc(p.topic) + '" placeholder="مثال: أفضل ٣ أماكن للسفر في الشتا في مصر"></div>' +
+      '</div>' +
+      '<div class="grid g4" style="margin-top:12px">' +
+        '<div><label class="f">الشكل</label><select id="b_format">' + opts(FORMATS, p.format) + '</select></div>' +
+        '<div><label class="f">الستايل</label><select id="b_style">' + opts(STYLES, p.style) + '</select></div>' +
+        '<div><label class="f">المدة المستهدفة (ث)</label><input type="number" id="b_dur" min="8" max="600" value="' + p.targetDuration + '"></div>' +
+        '<div><label class="f">الأبعاد</label><select id="b_aspect">' + opts(ASPECTS, p.aspect) + '</select></div>' +
+      '</div>' +
+      '<div class="grid g4" style="margin-top:12px">' +
+        '<div><label class="f">الدقة</label><select id="b_qual">' + opts(QUAL, p.quality) + '</select></div>' +
+        '<div><label class="f">Seed (للإخراج المتكرر)</label><input type="number" id="b_seed" value="' + p.seed + '"></div>' +
+        '<div style="grid-column:span 2"><label class="f">سطور جاهزة (اختياري — سطر لكل مشهد، بالترتيب)</label>' +
+        '<textarea id="b_lines" placeholder="سطر ١&#10;سطر ٢&#10;سطر ٣">' + esc((p.lines || []).join('\n')) + '</textarea></div>' +
+      '</div>' +
+      '<div class="sep"></div>' +
+      '<div class="row between"><p class="tiny dim" style="max-width:520px">المخرج الآلي محرك قواعد: بيوزّع الإيقاع على المشاهد، ويختار لقطة وزاوية وحركة وإضاءة لكل مشهد. مش موديل AI، ومش بيولّد لقطات فيديو.</p>' +
+      '<button class="btn primary" id="b_go">ولّد خطة الإخراج ←</button></div></div>' +
+      '<div id="b_out"></div>';
+
+    $('#b_go').onclick = function () {
+      p.name = $('#b_name').value.trim();
+      p.topic = $('#b_topic').value.trim();
+      if (!p.topic) { C.toast('اكتب الموضوع الأول'); return; }
+      p.format = $('#b_format').value;
+      p.style = $('#b_style').value;
+      p.targetDuration = Number($('#b_dur').value) || 30;
+      p.aspect = $('#b_aspect').value;
+      p.quality = $('#b_qual').value;
+      p.seed = Number($('#b_seed').value) || 1;
+      p.lines = $('#b_lines').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+      if (!p.name) p.name = p.topic.slice(0, 40);
+      var plan = window.CinemaDirector.direct({
+        topic: p.topic, format: p.format, style: p.style, duration: p.targetDuration,
+        quality: p.quality, seed: p.seed, lines: p.lines.length ? p.lines : null
+      });
+      p.plan = plan;
+      p.scenes = plan.scenes.map(function (s, i) {
+        var old = (p.scenes || [])[i];
+        return Object.assign({}, s, {
+          image: old && old.image ? old.image : null,
+          assetId: old && old.assetId ? old.assetId : null,
+          voice: old && old.voice ? old.voice : null,
+          voiceName: old && old.voiceName ? old.voiceName : ''
+        });
+      });
+      C.snapshot(p, 'خطة أولية');
+      C.upsert(p);
+      C.go('#/p/' + p.id + '/plan');
+    };
+  }
+
+  // ---------------------------------------------------------------- plan
+  function plan(view, p) {
+    var pl = p.plan;
+    view.innerHTML = stageBar(p, 'plan') + head(p, 'خطة الإخراج', pl.topic) +
+      (pl.durationNote ? '<div class="card" style="border-color:rgba(251,191,36,.35)"><p class="tiny" style="color:var(--warn)">' + esc(pl.durationNote) + '</p></div>' : '') +
+      '<div class="card"><div class="row between" style="margin-bottom:12px">' +
+        '<div class="row"><span class="chip">' + pl.sceneCount + ' مشاهد</span><span class="chip ltr">' + mmss(pl.totalDuration) + '</span>' +
+        '<span class="chip">' + esc(pl.formatName) + '</span><span class="chip">' + esc(pl.style) + '</span></div>' +
+        '<div class="row"><button class="btn sm" id="p_regen">إعادة إخراج</button>' +
+        '<a class="btn sm primary" href="#/p/' + p.id + '/board">ستوري بورد ←</a></div></div>' +
+        '<div id="shots"></div></div>';
+    var host = $('#shots');
+    p.scenes.forEach(function (s, i) {
+      var el = document.createElement('div');
+      el.className = 'shot';
+      el.innerHTML = '<div class="no">' + s.index + '</div><div>' +
+        '<div class="row" style="gap:6px"><b style="font-size:13px">' + esc(s.beat) + '</b>' +
+        '<span class="tag">' + mmss(s.duration) + '</span>' +
+        '<span class="tag">' + esc(s.pace || '') + '</span>' +
+        '<span class="tag">' + esc(s.emotion) + '</span></div>' +
+        '<div class="meta"><span class="tag">' + esc(s.shotAr) + '</span><span class="tag">' + esc(s.angleAr) + '</span>' +
+        '<span class="tag">' + esc(s.movementAr) + '</span><span class="tag">' + esc(s.lightingAr) + '</span>' +
+        '<span class="tag">' + esc(s.transition) + '</span></div>' +
+        '<div class="line" contenteditable="true" data-i="' + i + '">' + esc(s.text) + '</div>' +
+        '<div class="prompt">' + esc(s.prompt) + '</div></div>';
+      host.appendChild(el);
+      var line = $('.line', el);
+      line.addEventListener('blur', function () {
+        p.scenes[i].text = line.textContent.trim();
+        p.updatedAt = new Date().toISOString();
+        C.save();
+      });
+    });
+    $('#p_regen').onclick = function () {
+      p.seed = (Number(p.seed) || 1) + 1;
+      var np = window.CinemaDirector.direct({
+        topic: p.topic, format: p.format, style: p.style, duration: p.targetDuration,
+        quality: p.quality, seed: p.seed, lines: p.lines && p.lines.length ? p.lines : null
+      });
+      p.plan = np;
+      p.scenes = np.scenes.map(function (s, i) {
+        var old = p.scenes[i];
+        return Object.assign({}, s, { image: old && old.image, assetId: old && old.assetId, voice: old && old.voice, voiceName: old && old.voiceName });
+      });
+      C.snapshot(p, 'إعادة إخراج');
+      C.upsert(p);
+      C.render();
+    };
+  }
+
+  // ---------------------------------------------------------------- storyboard
+  function board(view, p) {
+    view.innerHTML = stageBar(p, 'board') + head(p, 'ستوري بورد', 'كل فريم مع لقطة وزاوية وحركة ونص التعليق. ارفع صور المشاهد هنا.') +
+      '<div class="card"><div class="row between" style="margin-bottom:12px">' +
+        '<div class="row"><button class="btn sm" id="b_png">تنزيل الستوري بورد PNG</button>' +
+        '<span class="tiny dim">الصور بترفع على جهازك — مفيش رفع لسيرفر.</span></div>' +
+        '<a class="btn sm primary" href="#/p/' + p.id + '/edit">التعديل ←</a></div>' +
+        '<div class="board" id="boardHost"></div></div>';
+    var host = $('#boardHost');
+    p.scenes.forEach(function (s, i) {
+      var el = document.createElement('div');
+      el.className = 'frame';
+      el.innerHTML = '<div class="pic" id="pic' + i + '"></div>' +
+        '<div class="cap"><b>' + s.index + ' · ' + esc(s.shotAr) + ' · ' + esc(s.movementAr) + '</b>' +
+        esc((s.text || '').slice(0, 70)) + '<div class="tiny dim" style="margin-top:4px">' + esc(s.angleAr) + ' · ' + esc(s.lightingAr) + ' · ' + mmss(s.duration) + '</div>' +
+        '<div class="row" style="margin-top:8px;gap:6px"><label class="btn sm ghost" style="cursor:pointer">ارفع صورة<input type="file" accept="image/*" data-up="' + i + '" style="display:none"></label>' +
+        (s.image ? '<button class="btn sm ghost" data-clr="' + i + '">امسح</button>' : '') + '</div></div>';
+      host.appendChild(el);
+      var pic = $('#pic' + i, el);
+      if (s.image) { var im = document.createElement('img'); im.src = s.image; pic.appendChild(im); }
+      else pic.innerHTML = '<div class="ph">' + esc(s.shotAr) + '<br>' + esc(s.movementAr) + '</div>';
+    });
+    $$('[data-up]', host).forEach(function (inp) {
+      inp.onchange = function () {
+        var i = Number(inp.dataset.up), f = inp.files[0];
+        if (!f) return;
+        var rd = new FileReader();
+        rd.onload = function () {
+          p.scenes[i].image = rd.result;
+          p.scenes[i].assetId = p.id + ':' + i;
+          C.assetPut(p.scenes[i].assetId, rd.result);
+          C.upsert(p);
+          C.render();
+        };
+        rd.readAsDataURL(f);
+      };
+    });
+    $$('[data-clr]', host).forEach(function (b) {
+      b.onclick = function () {
+        var i = Number(b.dataset.clr);
+        p.scenes[i].image = null;
+        C.upsert(p); C.render();
+      };
+    });
+    $('#b_png').onclick = function () { exportBoardPNG(p); };
+  }
+
+  function exportBoardPNG(p) {
+    var cols = Math.min(4, p.scenes.length) || 1;
+    var rows = Math.ceil(p.scenes.length / cols);
+    var cw = 420, ch = 300, pad = 18;
+    var W = cols * cw + pad * (cols + 1), H = rows * ch + pad * (rows + 1) + 70;
+    var cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    var g = cv.getContext('2d');
+    g.fillStyle = '#0b0916'; g.fillRect(0, 0, W, H);
+    g.fillStyle = '#ece9f7'; g.font = 'bold 26px "Noto Kufi Arabic",Tahoma';
+    g.direction = 'rtl'; g.textAlign = 'right';
+    g.fillText('ستوري بورد — ' + (p.name || p.topic), W - pad, 44);
+    var loaded = 0, total = p.scenes.filter(function (s) { return s.image; }).length;
+    function drawAll() {
+      p.scenes.forEach(function (s, i) {
+        var cx = pad + (i % cols) * (cw + pad), cy = 70 + pad + Math.floor(i / cols) * (ch + pad);
+        g.fillStyle = '#12101f'; g.fillRect(cx, cy, cw, ch);
+        g.strokeStyle = '#332a55'; g.strokeRect(cx + .5, cy + .5, cw - 1, ch - 1);
+        if (s.image) {
+          var im = new Image();
+          im.onload = function () {
+            var r = Math.max((cw - 16) / im.width, (ch - 96) / im.height);
+            var w = im.width * r, h = im.height * r;
+            g.save(); g.beginPath(); g.rect(cx + 8, cy + 8, cw - 16, ch - 96); g.clip();
+            g.drawImage(im, cx + 8 + (cw - 16 - w) / 2, cy + 8 + (ch - 96 - h) / 2, w, h);
+            g.restore();
+            loaded++;
+          };
+          im.src = s.image;
+        }
+        g.fillStyle = '#ece9f7'; g.font = 'bold 17px "Noto Kufi Arabic",Tahoma'; g.textAlign = 'right';
+        g.fillText(s.index + ' · ' + s.shotAr, cx + cw - 10, cy + ch - 66);
+        g.fillStyle = '#a99fc4'; g.font = '15px "Noto Kufi Arabic",Tahoma';
+        wrapText(g, s.text || '', cx + cw - 10, cy + ch - 44, cw - 20, 20, 2);
+        g.fillStyle = '#7d7398'; g.font = '13px "Noto Kufi Arabic",Tahoma';
+        g.fillText(s.angleAr + ' · ' + s.movementAr + ' · ' + s.transition, cx + cw - 10, cy + ch - 12);
+      });
+      setTimeout(function () {
+        cv.toBlob(function (b) {
+          C.download((p.name || 'storyboard') + '-storyboard.png', b);
+          C.toast('الستوري بورد اتنزّل');
+        }, 'image/png');
+      }, total ? 700 : 50);
+    }
+    drawAll();
+  }
+  function wrapText(g, text, x, y, maxW, lh, maxLines) {
+    var words = String(text).split(/\s+/), line = '', lines = [];
+    for (var i = 0; i < words.length; i++) {
+      var t = (line + ' ' + words[i]).trim();
+      if (g.measureText(t).width > maxW && line) { lines.push(line); line = words[i]; }
+      else line = t;
+      if (lines.length >= maxLines) break;
+    }
+    if (line && lines.length < maxLines) lines.push(line);
+    lines.forEach(function (l, i) { g.fillText(l, x, y + i * lh); });
+  }
+
+  // ---------------------------------------------------------------- editor
+  var sel = 0;
+  function edit(view, p) {
+    view.innerHTML = stageBar(p, 'edit') + head(p, 'المحرر', 'تايم لاين متعدد المسارات — اضغط أي مشهد لتعديله.') +
+      '<div class="card"><div class="tl" id="tl"></div></div>' +
+      '<div class="grid g2" style="margin-top:14px"><div class="card" id="scenePanel"></div><div class="card" id="mixPanel"></div></div>' +
+      '<div class="card"><div class="row between"><button class="btn" id="e_qc">فحص الجودة ←</button>' +
+      '<a class="btn primary" href="#/p/' + p.id + '/export">تصدير ←</a></div></div>';
+    drawTimeline(p);
+    drawScenePanel(p);
+    drawMix(p);
+    $('#e_qc').onclick = function () { C.go('#/p/' + p.id + '/qc'); };
+  }
+
+  function drawTimeline(p) {
+    var host = $('#tl');
+    var total = p.scenes.reduce(function (a, s) { return a + s.duration; }, 0) || 1;
+    function pct(d) { return Math.max(2.2, (d / total) * 100) + '%'; }
+    var vRow = p.scenes.map(function (s, i) {
+      return '<div class="clip' + (i === sel ? ' on' : '') + '" data-sel="' + i + '" style="width:' + pct(s.duration) + '">' +
+        s.index + ' · ' + esc(s.shotAr) + ' <span class="d">' + s.duration + 'ث</span></div>';
+    }).join('');
+    var aRow = p.scenes.map(function (s, i) {
+      return '<div class="clip a" data-sel="' + i + '" style="width:' + pct(s.duration) + '">' +
+        (s.voice ? '🎙 ' + esc(s.voiceName || 'صوت') : '— فاضي') + '</div>';
+    }).join('');
+    var sRow = p.scenes.map(function (s, i) {
+      return '<div class="clip s" data-sel="' + i + '" style="width:' + pct(s.duration) + '">' + esc((s.text || '').slice(0, 22)) + '</div>';
+    }).join('');
+    host.innerHTML =
+      '<div class="tl-row"><div class="tl-lab">فيديو V1</div>' + vRow + '</div>' +
+      '<div class="tl-row"><div class="tl-lab">صوت A1</div>' + aRow + '</div>' +
+      '<div class="tl-row"><div class="tl-lab">موسيقى A2</div><div class="clip a" style="width:100%">' +
+        (p.audio.musicName ? '♫ ' + esc(p.audio.musicName) + ' · ' + Math.round(p.audio.musicLevel * 100) + '%' : '— مفيش موسيقى (ارفع من المكسر)') + '</div></div>' +
+      '<div class="tl-row"><div class="tl-lab">ترجمة S1</div>' + sRow + '</div>';
+    $$('[data-sel]', host).forEach(function (c) {
+      c.onclick = function () { sel = Number(c.dataset.sel); drawTimeline(p); drawScenePanel(p); };
+    });
+  }
+
+  function drawScenePanel(p) {
+    var s = p.scenes[sel] || p.scenes[0];
+    var host = $('#scenePanel');
+    if (!s) { host.innerHTML = '<p class="muted">مفيش مشاهد.</p>'; return; }
+    host.innerHTML = '<div class="row between"><h3>مشهد ' + s.index + '</h3><span class="tag">' + esc(s.beat) + '</span></div>' +
+      '<label class="f" style="margin-top:12px">نص التعليق</label><textarea id="s_text">' + esc(s.text) + '</textarea>' +
+      '<div class="grid g2" style="margin-top:10px">' +
+        '<div><label class="f">المدة (ث)</label><input type="number" step="0.1" min="0.6" id="s_dur" value="' + s.duration + '"></div>' +
+        '<div><label class="f">الانتقال</label><select id="s_trans">' + opts(TRANS, s.transition) + '</select></div>' +
+        '<div><label class="f">حركة الكاميرا</label><select id="s_motion">' + opts(MOTIONS, s.ffMotion || s.movement) + '</select></div>' +
+        '<div><label class="f">سرعة الحركة</label><select id="s_slow">' + opts([['1', 'عادي'], ['0.6', 'سلو ٤٠٪'], ['0.4', 'سلو ٦٠٪']], String(s.slow || 1)) + '</select></div>' +
+      '</div>' +
+      '<div class="row" style="margin-top:10px;gap:6px"><label class="btn sm ghost" style="cursor:pointer">صورة المشهد<input type="file" accept="image/*" id="s_img" style="display:none"></label>' +
+      '<label class="btn sm ghost" style="cursor:pointer">تعليق صوتي WAV<input type="file" accept="audio/*" id="s_voice" style="display:none"></label>' +
+      '<button class="btn sm ghost" id="s_dup">كرّر</button><button class="btn sm ghost" id="s_del">احذف</button></div>' +
+      '<p class="tiny dim" style="margin-top:8px">' + (s.image ? '✓ صورة مرفوعة' : 'مفيش صورة') + ' · ' + (s.voice ? '✓ صوت ' + esc(s.voiceName || '') : 'مفيش صوت') + '</p>';
+    function commit() { C.upsert(p); }
+    $('#s_text').onblur = function () { s.text = this.value.trim(); commit(); drawTimeline(p); };
+    $('#s_dur').onchange = function () { s.duration = Math.max(0.6, Number(this.value) || s.duration); commit(); drawTimeline(p); };
+    $('#s_trans').onchange = function () { s.transition = this.value; commit(); };
+    $('#s_motion').onchange = function () { s.ffMotion = this.value; commit(); };
+    $('#s_slow').onchange = function () { s.slow = Number(this.value); commit(); };
+    $('#s_img').onchange = function () {
+      var f = this.files[0]; if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () { s.image = rd.result; s.assetId = p.id + ':' + sel; C.assetPut(s.assetId, rd.result); commit(); drawScenePanel(p); C.toast('الصورة اترفعت'); };
+      rd.readAsDataURL(f);
+    };
+    $('#s_voice').onchange = function () {
+      var f = this.files[0]; if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () { s.voice = rd.result; s.voiceName = f.name; C.assetPut(p.id + ':voice:' + sel, rd.result); commit(); drawScenePanel(p); drawTimeline(p); C.toast('التعليق اترفع'); };
+      rd.readAsDataURL(f);
+    };
+    $('#s_dup').onclick = function () {
+      var copy = JSON.parse(JSON.stringify(s));
+      copy.index = p.scenes.length + 1;
+      p.scenes.splice(sel + 1, 0, copy);
+      p.scenes.forEach(function (x, i) { x.index = i + 1; });
+      commit(); C.render();
+    };
+    $('#s_del').onclick = function () {
+      if (p.scenes.length <= 1) { C.toast('لازم مشهد واحد على الأقل'); return; }
+      p.scenes.splice(sel, 1);
+      p.scenes.forEach(function (x, i) { x.index = i + 1; });
+      sel = Math.max(0, sel - 1);
+      commit(); C.render();
+    };
+  }
+
+  function drawMix(p) {
+    var host = $('#mixPanel');
+    host.innerHTML = '<h3>المكسر والصوت</h3>' +
+      '<div class="grid g2" style="margin-top:12px">' +
+        '<div><label class="f">مستوى الموسيقى (' + Math.round(p.audio.musicLevel * 100) + '%)</label>' +
+        '<input type="range" min="0" max="100" value="' + Math.round(p.audio.musicLevel * 100) + '" id="m_level" style="width:100%"></div>' +
+        '<div><label class="f">خفض الموسيقى تحت الصوت (ducking)</label>' +
+        '<select id="m_duck">' + opts([['1', 'مفعّل'], ['0', 'مقفول']], p.audio.duck ? '1' : '0') + '</select></div>' +
+      '</div>' +
+      '<div class="row" style="margin-top:10px;gap:6px"><label class="btn sm ghost" style="cursor:pointer">موسيقى<input type="file" accept="audio/*" id="m_music" style="display:none"></label>' +
+      '<button class="btn sm ghost" id="m_sfx">مولّد مؤثرات ←</button></div>' +
+      '<p class="tiny dim" style="margin-top:8px">' + (p.audio.musicName ? '♪ ' + esc(p.audio.musicName) : 'مفيش موسيقى مرفوعة') + '</p>' +
+      '<div class="sep"></div><h3>الترجمة</h3>' +
+      '<div class="grid g2" style="margin-top:10px">' +
+        '<div><label class="f">مفعّلة</label><select id="c_on">' + opts([['1', 'أيوه'], ['0', 'لأ']], p.captions.enabled ? '1' : '0') + '</select></div>' +
+        '<div><label class="f">أقصى طول سطر</label><input type="number" id="c_chars" min="16" max="70" value="' + p.captions.maxChars + '"></div>' +
+      '</div>';
+    $('#m_level').oninput = function () { p.audio.musicLevel = Number(this.value) / 100; C.save(); drawTimeline(p); };
+    $('#m_duck').onchange = function () { p.audio.duck = this.value === '1'; C.save(); };
+    $('#m_music').onchange = function () {
+      var f = this.files[0]; if (!f) return;
+      var rd = new FileReader();
+      rd.onload = function () { p.audio.music = rd.result; p.audio.musicName = f.name; C.assetPut(p.id + ':music', rd.result); C.upsert(p); drawMix(p); drawTimeline(p); C.toast('الموسيقى اترفعت'); };
+      rd.readAsDataURL(f);
+    };
+    $('#m_sfx').onclick = function () { C.go('#/sfx'); };
+    $('#c_on').onchange = function () { p.captions.enabled = this.value === '1'; C.save(); };
+    $('#c_chars').onchange = function () { p.captions.maxChars = Math.max(16, Number(this.value) || 42); C.save(); };
+  }
+
+  // ---------------------------------------------------------------- QC
+  function qc(view, p) {
+    var size = p.aspect === '9:16' ? [1080, 1920] : p.aspect === '1:1' ? [1080, 1080] : [1920, 1080];
+    var res = window.CinemaQC.check({
+      size: size, fps: 30, targetDuration: p.plan ? p.plan.targetDuration : p.targetDuration,
+      quality: p.quality, xfade: 0.6,
+      scenes: p.scenes.map(function (s) {
+        return { index: s.index, text: s.text, duration: s.duration, image: s.image, voice: s.voice, transition: s.transition };
+      }),
+      captions: { enabled: p.captions.enabled, maxChars: p.captions.maxChars },
+      audio: { music: !!p.audio.music, musicLevel: p.audio.musicLevel }
+    });
+    var cls = { error: 'err', warn: 'warn', ok: 'ok' };
+    view.innerHTML = stageBar(p, 'qc') + head(p, 'فحص الجودة', 'فحص قبل التصدير: مدة، ترجمة، صوت، وسائط ناقصة.') +
+      '<div class="card"><div class="row between"><div class="row">' +
+        '<span class="chip">النتيجة <b>' + res.score + '/100</b></span>' +
+        '<span class="chip">' + res.errors + ' خطأ · ' + res.warnings + ' تحذير</span>' +
+        '<span class="tag ' + (res.pass ? 'ok' : 'err') + '">' + (res.pass ? 'جاهز للتصدير' : 'فيه أخطاء') + '</span></div>' +
+        '<a class="btn primary" href="#/p/' + p.id + '/export">التصدير ←</a></div>' +
+        '<div class="sep"></div>' +
+        res.issues.map(function (i) {
+          return '<div class="qc ' + cls[i.level] + '"><div class="dot"></div><div><div>' + esc(i.ar) + '</div>' +
+            (i.fix ? '<div class="fix">' + esc(i.fix) + '</div>' : '') + '</div></div>';
+        }).join('') +
+      '</div>';
+  }
+
+  // ---------------------------------------------------------------- export
+  function exportView(view, p) {
+    view.innerHTML = stageBar(p, 'export') + head(p, 'التصدير', 'مسارين: WebM من المتصفح فورًا، أو حزمة FFmpeg تطلّع MP4 على جهازك.') +
+      '<div class="grid g2">' +
+        '<div class="card"><h3>١) تصدير من المتصفح (WebM)</h3>' +
+        '<p class="muted tiny" style="margin-top:6px">رندر على الكانفس + تسجيل من المتصفح. الحاوية WebM (VP9/VP8 + Opus). مفيش MP4 من المتصفح.</p>' +
+        '<div class="row" style="margin-top:12px"><button class="btn primary" id="x_webm">صدّر WebM</button>' +
+        '<span class="tiny dim" id="x_info"></span></div>' +
+        '<div class="bar" style="margin-top:12px"><i id="x_bar"></i></div>' +
+        '<p class="tiny dim" id="x_msg" style="margin-top:8px">المدة المتوقعة ' + mmss(p.scenes.reduce(function (a, s) { return a + s.duration; }, 0)) + ' — التسجيل بياخد نفس مدة الفيلم.</p>' +
+        '<div id="x_prev" style="margin-top:12px"></div></div>' +
+        '<div class="card"><h3>٢) حزمة FFmpeg (MP4 حقيقي)</h3>' +
+        '<p class="muted tiny" style="margin-top:6px">بتنزّل ZIP فيه project.json + build_film.py + الصور + الأصوات + README. تشغّل أمر واحد على جهازك فيطلع MP4 H.264 + AAC بترجمة محروقة.</p>' +
+        '<div class="row" style="margin-top:12px"><button class="btn primary" id="x_zip">نزّل الحزمة</button>' +
+        '<button class="btn ghost" id="x_srt">تنزيل SRT</button>' +
+        '<button class="btn ghost" id="x_json">project.json</button></div>' +
+        '<p class="tiny dim" id="x_zipmsg" style="margin-top:10px"></p></div>' +
+      '</div>' +
+      '<div class="card"><h3>سجل تصدير المشروع</h3>' +
+        ((p.exports && p.exports.length) ?
+          '<table><thead><tr><th>الملف</th><th>النوع</th><th>الحجم</th><th>التاريخ</th></tr></thead><tbody>' +
+          p.exports.map(function (e) {
+            return '<tr><td class="ltr">' + esc(e.name) + '</td><td>' + esc(e.kind) + '</td><td class="ltr">' + C.bytes(e.size) + '</td><td class="tiny muted">' + C.when(e.at) + '</td></tr>';
+          }).join('') + '</tbody></table>'
+          : '<p class="muted tiny">مفيش تصدير لسه.</p>') +
+      '</div>';
+    $('#x_webm').onclick = function () { C.Exporter.renderWebM(p, $('#x_bar'), $('#x_msg'), $('#x_prev'), $('#x_info')); };
+    $('#x_zip').onclick = function () { C.Exporter.buildPackage(p, $('#x_zipmsg')); };
+    $('#x_srt').onclick = function () { C.Exporter.downloadSRT(p); };
+    $('#x_json').onclick = function () { C.Exporter.downloadManifest(p); };
+  }
+
+  window.CINEMA.Studio = { stageBar: stageBar, head: head, opts: opts };
+})();
+
+/* ---- app_export.js ---- */
+/* CINEMA v6 — exporter: canvas+MediaRecorder (WebM) and an FFmpeg package (real MP4). */
+(function () {
+  'use strict';
+  var C = window.CINEMA;
+
+  function sizeFor(p) {
+    var q = p.quality === '720p' ? 0.6667 : 1;
+    var base = p.aspect === '9:16' ? [1080, 1920] : p.aspect === '1:1' ? [1080, 1080] : [1920, 1080];
+    return [Math.round(base[0] * q / 2) * 2, Math.round(base[1] * q / 2) * 2];
+  }
+  function loadImg(src) {
+    return new Promise(function (res) {
+      if (!src) return res(null);
+      var im = new Image();
+      im.onload = function () { res(im); };
+      im.onerror = function () { res(null); };
+      im.src = src;
+    });
+  }
+  function dataURLToBytes(u) {
+    var b64 = String(u).split(',')[1] || '';
+    var bin = atob(b64), n = bin.length, out = new Uint8Array(n);
+    for (var i = 0; i < n; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+  function extOf(mime) {
+    if (!mime) return 'bin';
+    if (mime.indexOf('png') > -1) return 'png';
+    if (mime.indexOf('jpeg') > -1 || mime.indexOf('jpg') > -1) return 'jpg';
+    if (mime.indexOf('webp') > -1) return 'webp';
+    if (mime.indexOf('wav') > -1) return 'wav';
+    if (mime.indexOf('mpeg') > -1 || mime.indexOf('mp3') > -1) return 'mp3';
+    if (mime.indexOf('ogg') > -1) return 'ogg';
+    return 'bin';
+  }
+  function dataURLMime(u) { var m = /^data:([^;]+);/.exec(u || ''); return m ? m[1] : ''; }
+
+  function chunks(text, max) {
+    var words = String(text || '').split(/\s+/).filter(Boolean), out = [], cur = '';
+    words.forEach(function (w) {
+      var t = (cur + ' ' + w).trim();
+      if (t.length <= max || !cur) cur = t; else { out.push(cur); cur = w; }
+    });
+    if (cur) out.push(cur);
+    return out.length ? out : [''];
+  }
+
+  // ---------------------------------------------------------------- WebM render
+  function renderWebM(p, bar, msg, prevHost, info) {
+    var size = sizeFor(p);
+    var W = size[0], H = size[1];
+    var total = p.scenes.reduce(function (a, s) { return a + s.duration; }, 0);
+    if (!total) { C.toast('مفيش مشاهد'); return; }
+    if (p.quality === '4k') { C.toast('4K مش متاح من المتصفح — استخدم حزمة FFmpeg'); return; }
+
+    var cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    var g = cv.getContext('2d');
+    if (info) info.textContent = W + '×' + H + ' · ' + Math.round(total) + ' ث';
+
+    msg.textContent = 'بجهّز الصور…';
+    var imgs = p.scenes.map(function (s) { return loadImg(s.image); });
+    Promise.all(imgs).then(function (loaded) {
+      var mimes = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+      var mime = mimes.find(function (m) { return window.MediaRecorder && MediaRecorder.isTypeSupported(m); }) || '';
+      if (!mime) { msg.textContent = 'المتصفح ده مش بيدعم التسجيل من الكانفس.'; return; }
+
+      var ac = null, dest = null, gains = [];
+      try {
+        ac = new (window.AudioContext || window.webkitAudioContext)();
+        dest = ac.createMediaStreamDestination();
+      } catch (e) { ac = null; }
+
+      var stream = cv.captureStream(30);
+      if (dest) dest.stream.getAudioTracks().forEach(function (t) { stream.addTrack(t); });
+
+      var rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_500_000 });
+      var parts = [];
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) parts.push(e.data); };
+      rec.onstop = function () {
+        var blob = new Blob(parts, { type: mime.split(';')[0] });
+        var name = (p.name || 'film').replace(/\s+/g, '-') + '.webm';
+        C.download(name, blob);
+        C.addExport(p, { kind: 'webm', name: name, size: blob.size, note: mime });
+        C.upsert(p);
+        bar.style.width = '100%';
+        msg.textContent = 'تم: ' + C.bytes(blob.size) + ' · WEBM · ' + Math.round(total) + ' ث';
+        if (prevHost) {
+          var v = document.createElement('video');
+          v.controls = true; v.src = URL.createObjectURL(blob);
+          v.style.width = '100%'; v.style.borderRadius = '10px';
+          prevHost.innerHTML = ''; prevHost.appendChild(v);
+        }
+        C.toast('التصدير خلص — WebM اتنزّل');
+        if (ac) ac.close();
+      };
+
+      // ---- audio graph: voice per scene + music bed, ducked under the voice
+      var buffers = [];
+      var audioJobs = p.scenes.map(function (s, i) {
+        return s.voice ? fetch(s.voice).then(function (r) { return r.arrayBuffer(); })
+          .then(function (ab) { return new Promise(function (res) { ac.decodeAudioData(ab, function (b) { res(b); }, function () { res(null); }); }); })
+          .catch(function () { return null; }) : Promise.resolve(null);
+      });
+      var musicJob = p.audio && p.audio.music ? fetch(p.audio.music).then(function (r) { return r.arrayBuffer(); })
+        .then(function (ab) { return new Promise(function (res) { ac.decodeAudioData(ab, function (b) { res(b); }, function () { res(null); }); }); })
+        .catch(function () { return null; }) : Promise.resolve(null);
+
+      msg.textContent = 'بجهّز الصوت…';
+      Promise.all(audioJobs.concat([musicJob])).then(function (bufs) {
+        var musicBuf = bufs.pop();
+        var voiceBufs = bufs;
+
+        if (ac) {
+          var master = ac.createGain(); master.gain.value = 1; master.connect(dest); master.connect(ac.destination);
+          if (musicBuf) {
+            var msrc = ac.createBufferSource(); msrc.buffer = musicBuf; msrc.loop = true;
+            var mg = ac.createGain(); mg.gain.value = p.audio.musicLevel;
+            msrc.connect(mg); mg.connect(master);
+            msrc.start(ac.currentTime + 0.15);
+            if (p.audio.duck) {
+              // simple ducking: lower the bed while any voice is playing
+              var t0 = 0.15;
+              p.scenes.forEach(function (s, i) {
+                if (!voiceBufs[i]) { t0 += s.duration; return; }
+                mg.gain.setValueAtTime(p.audio.musicLevel, ac.currentTime + t0);
+                mg.gain.linearRampToValueAtTime(p.audio.musicLevel * 0.35, ac.currentTime + t0 + 0.25);
+                var end = t0 + Math.min(s.duration, voiceBufs[i].duration);
+                mg.gain.setValueAtTime(p.audio.musicLevel * 0.35, ac.currentTime + end);
+                mg.gain.linearRampToValueAtTime(p.audio.musicLevel, ac.currentTime + end + 0.4);
+                t0 += s.duration;
+              });
+            }
+          }
+          var at = 0.15;
+          p.scenes.forEach(function (s, i) {
+            var b = voiceBufs[i];
+            if (b) {
+              var src = ac.createBufferSource(); src.buffer = b;
+              var vg = ac.createGain(); vg.gain.value = 1;
+              src.connect(vg); vg.connect(master);
+              src.start(ac.currentTime + at + 0.25);
+            }
+            at += s.duration;
+          });
+        }
+
+        // ---- draw + record in real time
+        rec.start(120);
+        var t0 = performance.now();
+        var sceneStarts = [], acc = 0;
+        p.scenes.forEach(function (s) { sceneStarts.push(acc); acc += s.duration; });
+
+        function draw() {
+          var t = (performance.now() - t0) / 1000;
+          if (t >= total) { finish(); return; }
+          bar.style.width = Math.min(100, (t / total) * 100) + '%';
+          msg.textContent = 'جاري التصدير… ' + Math.floor(t) + '/' + Math.round(total) + ' ث';
+
+          var i = 0;
+          while (i < sceneStarts.length - 1 && t >= sceneStarts[i + 1]) i++;
+          var s = p.scenes[i];
+          var local = t - sceneStarts[i];
+          var prog = Math.max(0, Math.min(1, local / s.duration));
+
+          g.save();
+          g.fillStyle = '#0b0916'; g.fillRect(0, 0, W, H);
+          var im = loaded[i];
+          var grade = gradeFor(p.style);
+          g.filter = grade;
+          if (im) {
+            var zoom = 1, dx = 0, dy = 0;
+            var mv = s.ffMotion || s.movement || 'zoom-in';
+            var slow = Number(s.slow) || 1;
+            var pz = Math.min(1, prog / slow);
+            if (mv === 'zoom-in') zoom = 1 + 0.10 * pz;
+            else if (mv === 'zoom-out') zoom = 1.12 - 0.10 * pz;
+            else if (mv === 'pan-right' || mv === 'pan-left') zoom = 1.08;
+            else if (mv === 'tilt-up' || mv === 'tilt-down') zoom = 1.08;
+            var dw = W * zoom, dh = H * zoom;
+            var cover = Math.max(dw / im.width, dh / im.height);
+            var iw = im.width * cover, ih = im.height * cover;
+            if (mv === 'pan-right') dx = -(iw - W) * pz;
+            if (mv === 'pan-left') dx = -(iw - W) * (1 - pz);
+            if (mv === 'tilt-up') dy = -(ih - H) * (1 - pz);
+            if (mv === 'tilt-down') dy = -(ih - H) * pz;
+            g.drawImage(im, (W - iw) / 2 + dx, (H - ih) / 2 + dy, iw, ih);
+          } else {
+            var grd = g.createLinearGradient(0, 0, W, H);
+            grd.addColorStop(0, '#1b1338'); grd.addColorStop(1, '#0f1b2e');
+            g.fillStyle = grd; g.fillRect(0, 0, W, H);
+            g.filter = 'none';
+            g.fillStyle = 'rgba(236,233,247,.55)';
+            g.font = 'bold ' + Math.round(H * 0.032) + 'px "Noto Kufi Arabic",Tahoma';
+            g.textAlign = 'center'; g.direction = 'rtl';
+            g.fillText(s.shotAr + ' · ' + s.movementAr, W / 2, H / 2);
+          }
+          g.filter = 'none';
+
+          // vignette
+          var vg = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.28, W / 2, H / 2, Math.max(W, H) * 0.75);
+          vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,.55)');
+          g.fillStyle = vg; g.fillRect(0, 0, W, H);
+
+          // captions
+          if (p.captions.enabled && s.text) {
+            var cs = chunks(s.text, p.captions.maxChars || 42);
+            var per = s.duration / cs.length;
+            var ci = Math.min(cs.length - 1, Math.floor(local / per));
+            var line = cs[ci];
+            var fs = Math.round(H * 0.048);
+            g.font = 'bold ' + fs + 'px "Noto Kufi Arabic",Tahoma';
+            g.textAlign = 'center'; g.direction = 'rtl';
+            g.lineWidth = Math.max(3, fs * 0.09); g.strokeStyle = 'rgba(10,8,18,.85)';
+            g.strokeText(line, W / 2, H - Math.round(H * 0.085));
+            g.fillStyle = '#fff';
+            g.fillText(line, W / 2, H - Math.round(H * 0.085));
+          }
+
+          // scene counter (LTR so numbers read correctly)
+          g.direction = 'ltr'; g.textAlign = 'left';
+          g.font = Math.round(H * 0.022) + 'px ui-monospace,monospace';
+          g.fillStyle = 'rgba(236,233,247,.45)';
+          g.fillText((i + 1) + ' / ' + p.scenes.length, Math.round(W * 0.03), Math.round(H * 0.05));
+          g.restore();
+          requestAnimationFrame(draw);
+        }
+
+        function finish() {
+          if (rec.state !== 'inactive') rec.stop();
+          stream.getTracks().forEach(function (t) { t.stop(); });
+        }
+        requestAnimationFrame(draw);
+      });
+    });
+  }
+
+  function gradeFor(style) {
+    switch (style) {
+      case 'hollywood': return 'contrast(1.12) saturate(1.04) brightness(0.99)';
+      case 'documentary': return 'contrast(1.02) saturate(1.02)';
+      case 'ad': return 'contrast(1.08) saturate(1.16) brightness(1.03)';
+      case 'youtube': return 'contrast(1.05) saturate(1.06) brightness(1.01)';
+      case 'reels': return 'contrast(1.10) saturate(1.18) brightness(1.02)';
+      case 'history': return 'contrast(1.06) saturate(.72) sepia(.18)';
+      case 'night': return 'contrast(1.10) saturate(1.02) brightness(.96) hue-rotate(-8deg)';
+      default: return 'contrast(1.02)';
+    }
+  }
+
+  // ---------------------------------------------------------------- manifest + package
+  function manifestFor(p) {
+    var size = sizeFor(p);
+    var style = p.style;
+    var m = {
+      title: p.name || p.topic,
+      out: 'out/film.mp4',
+      size: size,
+      fps: 30,
+      style: style,
+      xfade: 0.6, lead: 0.4, tail: 0.7, end_hold: 2.0,
+      caption_chars: p.captions.maxChars || 42,
+      font: 'Noto Kufi Arabic',
+      sfx: { whoosh: true, hits: [0, 'last'] },
+      scenes: p.scenes.map(function (s, i) {
+        var o = {
+          image: 'assets/scene' + (i + 1) + '.png',
+          text: s.text || '',
+          motion: s.ffMotion || s.movement || 'zoom-in',
+          transition: s.transition || 'fade',
+          style: style
+        };
+        if (s.voice) o.voice = 'assets/voice' + (i + 1) + '.wav';
+        o.duration = s.duration;
+        if (s.slow && Number(s.slow) !== 1) o.slow = Number(s.slow);
+        return o;
+      })
+    };
+    if (p.audio && p.audio.music) {
+      m.music = { path: 'assets/music.mp3', start: 0, volume: p.audio.musicLevel || 0.42, duck: p.audio.duck !== false };
+    }
+    return m;
+  }
+
+  function srtFor(p) {
+    var enc = new TextEncoder();
+    var t = 0, out = [], n = 1;
+    p.scenes.forEach(function (s) {
+      var cs = chunks(s.text || '', p.captions.maxChars || 42);
+      var per = s.duration / cs.length;
+      cs.forEach(function (c, i) {
+        var a = t + i * per, b = a + per;
+        out.push(String(n++) + '\n' + stamp(a) + ' --> ' + stamp(b) + '\n' + c + '\n');
+      });
+      t += s.duration;
+    });
+    return out.join('\n');
+  }
+  function stamp(x) {
+    function p2(v, n) { return String(Math.floor(v)).padStart(n || 2, '0'); }
+    var h = Math.floor(x / 3600), m = Math.floor((x % 3600) / 60), s = Math.floor(x % 60), ms = Math.round((x - Math.floor(x)) * 1000);
+    return p2(h) + ':' + p2(m) + ':' + p2(s) + ',' + p2(ms, 3);
+  }
+
+  function downloadSRT(p) {
+    var text = srtFor(p);
+    var blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+    var name = (p.name || 'film').replace(/\s+/g, '-') + '.srt';
+    C.download(name, blob);
+    C.addExport(p, { kind: 'srt', name: name, size: blob.size });
+    C.upsert(p);
+    C.toast('SRT اتنزّل');
+  }
+  function downloadManifest(p) {
+    var m = manifestFor(p);
+    var blob = new Blob([JSON.stringify(m, null, 2)], { type: 'application/json' });
+    C.download((p.name || 'film').replace(/\s+/g, '-') + '-project.json', blob);
+  }
+
+  function buildPackage(p, msgEl) {
+    msgEl.textContent = 'بجهّز الحزمة…';
+    var files = [];
+    var enc = new TextEncoder();
+    var jobs = [];
+    var manifest = manifestFor(p);
+    files.push({ name: 'cinema-project/project.json', data: enc.encode(JSON.stringify(manifest, null, 2)) });
+    files.push({ name: 'cinema-project/subs.srt', data: enc.encode(srtFor(p)) });
+
+    p.scenes.forEach(function (s, i) {
+      if (s.image) {
+        jobs.push(Promise.resolve().then(function () {
+          files.push({ name: 'cinema-project/assets/scene' + (i + 1) + '.' + extOf(dataURLMime(s.image)), data: dataURLToBytes(s.image) });
+        }));
+      }
+      if (s.voice) {
+        jobs.push(Promise.resolve().then(function () {
+          files.push({ name: 'cinema-project/assets/voice' + (i + 1) + '.' + extOf(dataURLMime(s.voice)), data: dataURLToBytes(s.voice) });
+        }));
+      }
+    });
+    if (p.audio && p.audio.music) {
+      jobs.push(Promise.resolve().then(function () {
+        files.push({ name: 'cinema-project/assets/music.' + extOf(dataURLMime(p.audio.music)), data: dataURLToBytes(p.audio.music) });
+      }));
+    }
+    jobs.push(fetch('build_film.py').then(function (r) { return r.ok ? r.text() : null; })
+      .catch(function () { return null; })
+      .then(function (txt) {
+        if (txt) files.push({ name: 'cinema-project/build_film.py', data: enc.encode(txt) });
+      }));
+    jobs.push(fetch('pipeline-README.md').then(function (r) { return r.ok ? r.text() : null; })
+      .catch(function () { return null; })
+      .then(function (txt) {
+        if (txt) files.push({ name: 'cinema-project/README.md', data: enc.encode(txt) });
+      }));
+
+    Promise.all(jobs).then(function () {
+      // fix image extensions inside the manifest to match what was actually packed
+      files.forEach(function (f) {
+        if (f.name.endsWith('project.json')) {
+          var m2 = JSON.parse(new TextDecoder().decode(f.data));
+          m2.scenes.forEach(function (sc, i) {
+            var s = p.scenes[i];
+            if (s.image) sc.image = 'assets/scene' + (i + 1) + '.' + extOf(dataURLMime(s.image));
+            if (s.voice) sc.voice = 'assets/voice' + (i + 1) + '.' + extOf(dataURLMime(s.voice));
+          });
+          if (p.audio && p.audio.music) m2.music.path = 'assets/music.' + extOf(dataURLMime(p.audio.music));
+          f.data = enc.encode(JSON.stringify(m2, null, 2));
+        }
+      });
+      var blob = C.zip(files);
+      var name = (p.name || 'film').replace(/\s+/g, '-') + '-ffmpeg-package.zip';
+      C.download(name, blob);
+      C.addExport(p, { kind: 'zip', name: name, size: blob.size });
+      C.upsert(p);
+      var hasBuilder = files.some(function (f) { return f.name.indexOf('build_film.py') > -1; });
+      msgEl.innerHTML = 'اتنزّلت (' + C.bytes(blob.size) + '). ' + (hasBuilder
+        ? 'فك الضغط، وبعدين: <span class="mono">python3 build_film.py project.json</span> — الملف بيطلع في out/film.mp4 (H.264 + AAC).'
+        : 'ملاحظة: سكربت البناء مش موجود في النسخة المنشورة، نزّله من حزمة خط الإنتاج.');
+      C.toast('حزمة FFmpeg اتنزّلت');
+    });
+  }
+
+  C.Exporter = {
+    renderWebM: renderWebM, buildPackage: buildPackage,
+    downloadSRT: downloadSRT, downloadManifest: downloadManifest,
+    manifestFor: manifestFor, srtFor: srtFor, chunks: chunks, sizeFor: sizeFor
+  };
+})();
+
+/* ---- app_tools.js ---- */
+/* CINEMA v6 — side tools: procedural SFX (WAV), Arabic voice preview, shorts cutter. */
+(function () {
+  'use strict';
+  var C = window.CINEMA;
+  var $ = C.$, $$ = C.$$, esc = C.esc, mmss = C.mmss;
+
+  // ---------------------------------------------------------------- WAV encoder
+  function encodeWAV(buf) {
+    var nch = buf.numberOfChannels, sr = buf.sampleRate, len = buf.length;
+    var data = new DataView(new ArrayBuffer(44 + len * nch * 2));
+    function ws(o, s) { for (var i = 0; i < s.length; i++) data.setUint8(o + i, s.charCodeAt(i)); }
+    ws(0, 'RIFF'); data.setUint32(4, 36 + len * nch * 2, true); ws(8, 'WAVE');
+    ws(12, 'fmt '); data.setUint32(16, 16, true); data.setUint16(20, 1, true);
+    data.setUint16(22, nch, true); data.setUint32(24, sr, true);
+    data.setUint32(28, sr * nch * 2, true); data.setUint16(32, nch * 2, true);
+    data.setUint16(34, 16, true); ws(36, 'data'); data.setUint32(40, len * nch * 2, true);
+    var chans = [];
+    for (var c = 0; c < nch; c++) chans.push(buf.getChannelData(c));
+    var off = 44;
+    for (var i = 0; i < len; i++) {
+      for (var ch = 0; ch < nch; ch++) {
+        var v = Math.max(-1, Math.min(1, chans[ch][i]));
+        data.setInt16(off, v < 0 ? v * 0x8000 : v * 0x7FFF, true);
+        off += 2;
+      }
+    }
+    return new Uint8Array(data.buffer);
+  }
+
+  // ---------------------------------------------------------------- SFX synthesis
+  var SFX = {
+    whoosh: function (ac, out, t0, dur) {
+      var len = dur || 1.1;
+      var buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * len), ac.sampleRate);
+      var d = buf.getChannelData(0);
+      for (var i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.5;
+      var src = ac.createBufferSource(); src.buffer = buf;
+      var bp = ac.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 1.2;
+      bp.frequency.setValueAtTime(300, t0);
+      bp.frequency.exponentialRampToValueAtTime(3200, t0 + len * 0.55);
+      bp.frequency.exponentialRampToValueAtTime(400, t0 + len);
+      var g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.9, t0 + len * 0.45);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+      src.connect(bp); bp.connect(g); g.connect(out);
+      src.start(t0); src.stop(t0 + len);
+    },
+    impact: function (ac, out, t0) {
+      var o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sine'; o.frequency.setValueAtTime(120, t0);
+      o.frequency.exponentialRampToValueAtTime(38, t0 + 0.55);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(1.0, t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.9);
+      o.connect(g); g.connect(out); o.start(t0); o.stop(t0 + 0.95);
+      var n = ac.createBufferSource();
+      var nb = ac.createBuffer(1, Math.ceil(ac.sampleRate * 0.25), ac.sampleRate);
+      var nd = nb.getChannelData(0);
+      for (var i = 0; i < nd.length; i++) nd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / nd.length, 3);
+      n.buffer = nb;
+      var ng = ac.createGain(); ng.gain.value = 0.35;
+      n.connect(ng); ng.connect(out); n.start(t0);
+    },
+    riser: function (ac, out, t0) {
+      var len = 2.4, o = ac.createOscillator(), g = ac.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(110, t0);
+      o.frequency.exponentialRampToValueAtTime(880, t0 + len);
+      var lp = ac.createBiquadFilter(); lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(400, t0);
+      lp.frequency.exponentialRampToValueAtTime(6000, t0 + len);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.35, t0 + len * 0.95);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + len);
+      o.connect(lp); lp.connect(g); g.connect(out);
+      o.start(t0); o.stop(t0 + len);
+    },
+    drone: function (ac, out, t0) {
+      var len = 6, base = 55;
+      [1, 1.5, 2.01].forEach(function (mult, i) {
+        var o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine'; o.frequency.value = base * mult;
+        g.gain.value = 0.18 / (i + 1);
+        var lfo = ac.createOscillator(), lg = ac.createGain();
+        lfo.frequency.value = 0.15 + i * 0.07; lg.gain.value = 0.06 / (i + 1);
+        lfo.connect(lg); lg.connect(g.gain);
+        o.connect(g); g.connect(out);
+        o.start(t0); o.stop(t0 + len); lfo.start(t0); lfo.stop(t0 + len);
+      });
+    },
+    city: function (ac, out, t0) {
+      var len = 8;
+      var buf = ac.createBuffer(1, Math.ceil(ac.sampleRate * len), ac.sampleRate);
+      var d = buf.getChannelData(0);
+      for (var i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * 0.3;
+      var src = ac.createBufferSource(); src.buffer = buf;
+      var lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 700;
+      var g = ac.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.linearRampToValueAtTime(0.5, t0 + 1.2);
+      g.gain.setValueAtTime(0.5, t0 + len - 1.5);
+      g.gain.linearRampToValueAtTime(0.0001, t0 + len);
+      src.connect(lp); lp.connect(g); g.connect(out);
+      src.start(t0); src.stop(t0 + len);
+      // a distant siren
+      var o = ac.createOscillator(), og = ac.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(660, t0 + 1);
+      o.frequency.linearRampToValueAtTime(880, t0 + 3);
+      o.frequency.linearRampToValueAtTime(660, t0 + 5);
+      og.gain.setValueAtTime(0.0001, t0 + 1);
+      og.gain.linearRampToValueAtTime(0.05, t0 + 2);
+      og.gain.linearRampToValueAtTime(0.0001, t0 + 5.5);
+      o.connect(og); og.connect(out); o.start(t0 + 1); o.stop(t0 + 6);
+    },
+    heartbeat: function (ac, out, t0) {
+      [0, 0.28, 0.9, 1.18].forEach(function (off, i) {
+        var o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine'; o.frequency.setValueAtTime(62, t0 + off);
+        o.frequency.exponentialRampToValueAtTime(40, t0 + off + 0.18);
+        g.gain.setValueAtTime(0.0001, t0 + off);
+        g.gain.exponentialRampToValueAtTime(i % 2 ? 0.5 : 0.8, t0 + off + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + off + 0.3);
+        o.connect(g); g.connect(out); o.start(t0 + off); o.stop(t0 + off + 0.32);
+      });
+    }
+  };
+  var SFX_AR = { whoosh: 'هبّة هواء (whoosh)', impact: 'ضربة منخفضة', riser: 'تصعيد (riser)', drone: 'درون سينمائي', city: 'أجواء مدينة', heartbeat: 'نبض قلب' };
+
+  C.routes.sfx = function (view) {
+    C.setCrumb('مولّد المؤثرات الصوتية');
+    view.innerHTML = '<h1>مولّد المؤثرات الصوتية</h1>' +
+      '<p class="muted" style="margin-top:6px">المؤثرات بتتولّد فعليًا في المتصفح بـWebAudio (مفيش ملفات جاهزة)، وبتنزل WAV ٤٨ كيلو 16-بت تنفع تحطها في التايم لاين.</p>' +
+      '<div class="card" style="margin-top:16px"><div class="grid g3">' +
+        Object.keys(SFX).map(function (k) {
+          return '<div><label class="f">' + esc(SFX_AR[k]) + '</label>' +
+            '<div class="row" style="gap:6px"><button class="btn sm" data-play="' + k + '">سمع</button>' +
+            '<button class="btn sm ghost" data-dl="' + k + '">WAV</button></div></div>';
+        }).join('') +
+      '</div><div class="sep"></div>' +
+      '<div class="row between"><p class="tiny dim">الملفات بتتولّد بنفس البايبلاين اللي في الفيلم: whoosh عند القطع، ضربة عند الدخول، ودرون تحت المشهد.</p>' +
+      '<a class="btn ghost sm" href="#/dash">رجوع</a></div></div>';
+    $$('[data-play]').forEach(function (b) { b.onclick = function () { playSFX(b.dataset.play, false); }; });
+    $$('[data-dl]').forEach(function (b) {
+      b.onclick = function () {
+        playSFX(b.dataset.dl, true).then(function (u8) {
+          var blob = new Blob([u8], { type: 'audio/wav' });
+          C.download('sfx-' + b.dataset.dl + '.wav', blob);
+          C.toast('اتنزّل: ' + SFX_AR[b.dataset.dl]);
+        });
+      };
+    });
+  };
+
+  function playSFX(kind, offline) {
+    var dur = { whoosh: 1.2, impact: 1.2, riser: 2.6, drone: 6.2, city: 8.2, heartbeat: 1.6 }[kind] || 2;
+    var sr = 48000;
+    var ac = offline ? new OfflineAudioContext(2, Math.ceil(sr * dur), sr) : new (window.AudioContext || window.webkitAudioContext)();
+    var out = ac.createGain(); out.gain.value = 0.9; out.connect(ac.destination);
+    var t0 = offline ? 0 : ac.currentTime + 0.05;
+    SFX[kind](ac, out, t0, dur);
+    if (!offline) return Promise.resolve();
+    return ac.startRendering().then(function (buf) { return encodeWAV(buf); });
+  }
+
+  // ---------------------------------------------------------------- voice studio
+  C.routes.voice = function (view) {
+    C.setCrumb('استوديو الصوت');
+    var voices = [];
+    try { voices = window.speechSynthesis ? speechSynthesis.getVoices() : []; } catch (e) { voices = []; }
+    var ar = voices.filter(function (v) { return /ar/i.test(v.lang); });
+    view.innerHTML = '<h1>استوديو الصوت العربي</h1>' +
+      '<div class="card" style="margin-top:14px;border-color:rgba(251,191,36,.35)"><p class="tiny" style="color:var(--warn)">' +
+      'الأصوات هنا أصوات الجهاز (نطق المتصفح) — بتسمعها للمعاينة بس، ومش بتنزل كملف صوتي ولا بتتصدّر مع الفيلم. التعليق النهائي بيبقى ملف WAV بترفعه انت.</p></div>' +
+      '<div class="card"><h3>معاينة أصوات الجهاز</h3>' +
+      '<p class="muted tiny" style="margin-top:6px">المتصفح لاقى ' + voices.length + ' صوت، منهم ' + ar.length + ' عربي.</p>' +
+      '<div class="grid g2" style="margin-top:12px"><div><label class="f">الصوت</label><select id="v_sel">' +
+        (voices.length ? voices.map(function (v, i) { return '<option value="' + i + '">' + esc(v.name) + ' — ' + esc(v.lang) + '</option>'; }).join('') : '<option>مفيش أصوات متاحة</option>') +
+      '</select></div><div><label class="f">النص</label><input type="text" id="v_txt" value="المدينة بتنام بدري… بس مش كلها."></div></div>' +
+      '<div class="row" style="margin-top:12px"><button class="btn" id="v_play">سمع</button>' +
+      '<button class="btn ghost" id="v_stop">وقف</button></div></div>' +
+      '<div class="card"><h3>التعليق الحقيقي (WAV)</h3>' +
+      '<p class="muted tiny" style="margin-top:6px">ارفع ملفات WAV من استوديو صوت حقيقي. كل ملف يتحط على المشهد بتاعه في المحرر، والتصدير بيستخدمه.</p>' +
+      '<div class="row" style="margin-top:12px"><a class="btn primary" href="#/projects">افتح مشروع وارفع من المحرر</a>' +
+      '<a class="btn ghost" href="#/dash">رجوع</a></div>' +
+      '<div class="sep"></div><p class="tiny dim">اللي محتاج مزوّد: توليد صوت واقعي من نص (ElevenLabs / Azure Speech / Google TTS). أي واحد فيهم بيشتغل بمفتاح API ودفع بالاستخدام، ومش هنحط مفتاح في صفحة عامة.</p></div>';
+    $('#v_play').onclick = function () {
+      if (!window.speechSynthesis) { C.toast('المتصفح مش بيدعم النطق'); return; }
+      var v = voices[Number($('#v_sel').value)] || ar[0] || voices[0];
+      var u = new SpeechSynthesisUtterance($('#v_txt').value);
+      if (v) { u.voice = v; u.lang = v.lang; }
+      u.rate = 0.95; u.pitch = 1;
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+    };
+    $('#v_stop').onclick = function () { if (window.speechSynthesis) speechSynthesis.cancel(); };
+  };
+
+  // ---------------------------------------------------------------- shorts cutter
+  C.routes.shorts = function (view) {
+    C.setCrumb('مولّد الشورتس');
+    view.innerHTML = '<h1>مولّد الشورتس</h1>' +
+      '<p class="muted" style="margin-top:6px">ارفع فيديو طويل: بنحلّل الصوت ونلاقي أعلى لحظات الطاقة، ونقترح مقاطع ٩:١٦ بترجمة محروقة.</p>' +
+      '<div class="card" style="margin-top:16px"><div class="row"><label class="btn primary" style="cursor:pointer">ارفع فيديو<input type="file" accept="video/*" id="sh_file" style="display:none"></label>' +
+      '<span class="tiny dim" id="sh_name">مفيش ملف</span></div>' +
+      '<div class="bar" style="margin-top:12px"><i id="sh_bar"></i></div>' +
+      '<p class="tiny dim" id="sh_msg" style="margin-top:8px">التحليل بيشتغل على جهازك — الملف مش بيترفع لأي سيرفر.</p></div>' +
+      '<div class="card hidden" id="sh_res"></div>';
+    var file = null, videoURL = null, peaks = [];
+    $('#sh_file').onchange = function () {
+      file = this.files[0];
+      if (!file) return;
+      $('#sh_name').textContent = file.name + ' · ' + C.bytes(file.size);
+      videoURL = URL.createObjectURL(file);
+      analyse(file);
+    };
+
+    function analyse(f) {
+      var msg = $('#sh_msg'), bar = $('#sh_bar');
+      msg.textContent = 'بحلّل الصوت…';
+      var ac = new (window.AudioContext || window.webkitAudioContext)();
+      f.arrayBuffer().then(function (ab) {
+        return new Promise(function (res, rej) { ac.decodeAudioData(ab, res, rej); });
+      }).then(function (buf) {
+        var sr = buf.sampleRate, win = Math.floor(sr * 0.5);
+        var data = buf.getChannelData(0);
+        var frames = Math.floor(data.length / win);
+        var rms = [];
+        for (var i = 0; i < frames; i++) {
+          var s = 0;
+          for (var j = 0; j < win; j += 8) { var v = data[i * win + j]; s += v * v; }
+          rms.push(Math.sqrt(s / (win / 8)));
+          if (i % 200 === 0) bar.style.width = (i / frames * 100) + '%';
+        }
+        var sorted = rms.slice().sort(function (a, b) { return a - b; });
+        var p80 = sorted[Math.floor(sorted.length * 0.8)] || 0.05;
+        var dur = buf.duration;
+        var target = Math.min(30, Math.max(12, Math.round(dur / 6)));
+        // pick windows of `target` seconds with the highest mean energy, non-overlapping
+        var step = Math.max(1, Math.floor(target / 0.5 / 2));
+        var cands = [];
+        for (var k = 0; k + target * 2 <= frames; k += step) {
+          var e = 0;
+          for (var m = 0; m < target * 2; m++) e += rms[k + m] || 0;
+          cands.push({ start: k * 0.5, score: e / (target * 2) });
+        }
+        cands.sort(function (a, b) { return b.score - a.score; });
+        var picked = [];
+        cands.forEach(function (c) {
+          if (picked.length >= 3) return;
+          var clash = picked.some(function (p) { return Math.abs(p.start - c.start) < target; });
+          if (!clash) picked.push(c);
+        });
+        peaks = picked.sort(function (a, b) { return a.start - b.start; });
+        bar.style.width = '100%';
+        msg.textContent = 'خلص التحليل: ' + dur.toFixed(1) + ' ث، ' + picked.length + ' مقترح. عتبة الطاقة ' + p80.toFixed(3) + '.';
+        renderShorts(picked, dur, target);
+      }).catch(function (e) {
+        msg.textContent = 'مش قادر أقرا الصوت من الفيديو ده (' + e.message + '). جرّب MP4 فيه مسار صوت AAC.';
+      });
+    }
+
+    function renderShorts(picked, dur, target) {
+      var host = $('#sh_res');
+      host.classList.remove('hidden');
+      host.innerHTML = '<div class="row between"><h3>المقاطع المقترحة</h3><span class="tiny dim">المدة الكلية ' + mmss(dur) + ' · طول المقطع ' + target + ' ث</span></div>' +
+        '<p class="muted tiny" style="margin-top:6px">الاقتراح مبني على متوسط طاقة الصوت (RMS) في نوافذ نص ثانية — أعلى اللحظات صوتيًا، مش تحليل محتوى.</p>' +
+        picked.map(function (c, i) {
+          return '<div class="shot" style="margin-top:10px"><div class="no">' + (i + 1) + '</div><div>' +
+            '<div class="row"><b>' + mmss(c.start) + ' → ' + mmss(c.start + target) + '</b>' +
+            '<span class="tag">طاقة ' + c.score.toFixed(3) + '</span></div>' +
+            '<div class="row" style="margin-top:8px;gap:6px">' +
+            '<button class="btn sm" data-prev="' + i + '">معاينة</button>' +
+            '<button class="btn sm primary" data-cut="' + i + '">صدّر مقطع ٩:١٦</button></div>' +
+            '<video id="shv' + i + '" src="' + videoURL + '" style="width:100%;max-width:340px;margin-top:8px;border-radius:10px;display:none" controls></video>' +
+            '</div></div>';
+        }).join('');
+      $$('[data-prev]').forEach(function (b) {
+        b.onclick = function () {
+          var i = Number(b.dataset.prev), v = $('#shv' + i);
+          v.style.display = 'block';
+          v.currentTime = picked[i].start;
+          v.play();
+          setTimeout(function () { v.pause(); }, target * 1000);
+        };
+      });
+      $$('[data-cut]').forEach(function (b) {
+        b.onclick = function () { cut(i(b), picked, target, dur); };
+      });
+      function i(b) { return Number(b.dataset.cut); }
+    }
+
+    function cut(idx, picked, target, dur) {
+      var c = picked[idx];
+      var v = document.createElement('video');
+      v.src = videoURL; v.muted = false; v.playsInline = true;
+      var W = 1080, H = 1920;
+      var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      var g = cv.getContext('2d');
+      var msg = $('#sh_msg');
+      msg.textContent = 'بصدّر مقطع ' + (idx + 1) + '…';
+      v.currentTime = c.start;
+      var stream = cv.captureStream(30);
+      try {
+        var ac = new (window.AudioContext || window.webkitAudioContext)();
+        var srcNode = ac.createMediaElementSource(v);
+        var dest = ac.createMediaStreamDestination();
+        srcNode.connect(dest); srcNode.connect(ac.destination);
+        dest.stream.getAudioTracks().forEach(function (t) { stream.addTrack(t); });
+      } catch (e) { /* audio capture unsupported */ }
+      var mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
+        .find(function (m) { return MediaRecorder.isTypeSupported(m); });
+      var rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 4_000_000 });
+      var parts = [];
+      rec.ondataavailable = function (e) { if (e.data.size) parts.push(e.data); };
+      rec.onstop = function () {
+        var blob = new Blob(parts, { type: 'video/webm' });
+        C.download('short-' + (idx + 1) + '.webm', blob);
+        msg.textContent = 'تم المقطع ' + (idx + 1) + ': ' + C.bytes(blob.size) + ' · WebM ٩:١٦';
+        v.pause();
+      };
+      v.onloadeddata = function () {
+        rec.start(120);
+        var end = c.start + target;
+        function frame() {
+          if (v.currentTime >= end || v.ended) { rec.stop(); stream.getTracks().forEach(function (t) { t.stop(); }); return; }
+          // cover-fit crop to 9:16, centred
+          var scale = Math.max(W / v.videoWidth, H / v.videoHeight);
+          var dw = v.videoWidth * scale, dh = v.videoHeight * scale;
+          g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+          g.drawImage(v, (W - dw) / 2, (H - dh) / 2, dw, dh);
+          requestAnimationFrame(frame);
+        }
+        v.play();
+        requestAnimationFrame(frame);
+      };
+    }
+  };
+})();
+
 </script>
 </body>
 </html>
