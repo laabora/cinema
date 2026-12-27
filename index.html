@@ -2381,6 +2381,13 @@ tr:hover td{background:rgba(139,92,246,.05)}
             var ci = Math.min(cs.length - 1, Math.floor(local / per));
             var line = cs[ci];
             var fs = Math.round(H * 0.048);
+            var scrimTop = H - Math.round(H * 0.085) - fs * 1.25;
+            var scrim = g.createLinearGradient(0, scrimTop, 0, H);
+            scrim.addColorStop(0, 'rgba(6,5,14,0)');
+            scrim.addColorStop(0.45, 'rgba(6,5,14,.62)');
+            scrim.addColorStop(1, 'rgba(6,5,14,.92)');
+            g.fillStyle = scrim;
+            g.fillRect(0, scrimTop, W, H - scrimTop);
             g.font = 'bold ' + fs + 'px "Noto Kufi Arabic",Tahoma';
             g.textAlign = 'center'; g.direction = 'rtl';
             g.lineWidth = Math.max(3, fs * 0.09); g.strokeStyle = 'rgba(10,8,18,.85)';
@@ -2766,6 +2773,11 @@ tr:hover td{background:rgba(139,92,246,.05)}
       '<p class="muted" style="margin-top:6px">ارفع فيديو طويل: بنحلّل الصوت ونلاقي أعلى لحظات الطاقة، ونقترح مقاطع ٩:١٦ بترجمة محروقة.</p>' +
       '<div class="card" style="margin-top:16px"><div class="row"><label class="btn primary" style="cursor:pointer">ارفع فيديو<input type="file" accept="video/*" id="sh_file" style="display:none"></label>' +
       '<span class="tiny dim" id="sh_name">مفيش ملف</span></div>' +
+      '<div class="grid g2" style="margin-top:12px"><div><label class="f">طريقة تحويل الكادر لـ٩:١٦</label>' +
+      '<select id="sh_fit"><option value="pad">خلفية مموّهة + الكادر كامل (بيحفظ الترجمة)</option>' +
+      '<option value="crop">قص في النص (بيكبّر الصورة)</option></select></div>' +
+      '<div><label class="f">طول المقطع</label><select id="sh_len"><option value="auto">تلقائي</option>' +
+      '<option value="15">١٥ ث</option><option value="30">٣٠ ث</option><option value="45">٤٥ ث</option></select></div></div>' +
       '<div class="bar" style="margin-top:12px"><i id="sh_bar"></i></div>' +
       '<p class="tiny dim" id="sh_msg" style="margin-top:8px">التحليل بيشتغل على جهازك — الملف مش بيترفع لأي سيرفر.</p></div>' +
       '<div class="card hidden" id="sh_res"></div>';
@@ -2798,7 +2810,8 @@ tr:hover td{background:rgba(139,92,246,.05)}
         var sorted = rms.slice().sort(function (a, b) { return a - b; });
         var p80 = sorted[Math.floor(sorted.length * 0.8)] || 0.05;
         var dur = buf.duration;
-        var target = Math.min(30, Math.max(12, Math.round(dur / 6)));
+        var lenSel = (document.querySelector('#sh_len') || {}).value || 'auto';
+        var target = lenSel === 'auto' ? Math.min(30, Math.max(12, Math.round(dur / 6))) : Number(lenSel);
         // pick windows of `target` seconds with the highest mean energy, non-overlapping
         var step = Math.max(1, Math.floor(target / 0.5 / 2));
         var cands = [];
@@ -2887,11 +2900,23 @@ tr:hover td{background:rgba(139,92,246,.05)}
         var end = c.start + target;
         function frame() {
           if (v.currentTime >= end || v.ended) { rec.stop(); stream.getTracks().forEach(function (t) { t.stop(); }); return; }
-          // cover-fit crop to 9:16, centred
-          var scale = Math.max(W / v.videoWidth, H / v.videoHeight);
-          var dw = v.videoWidth * scale, dh = v.videoHeight * scale;
+          var fit = (document.querySelector('#sh_fit') || {}).value || 'pad';
           g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-          g.drawImage(v, (W - dw) / 2, (H - dh) / 2, dw, dh);
+          if (fit === 'crop') {
+            var scale = Math.max(W / v.videoWidth, H / v.videoHeight);
+            var dw = v.videoWidth * scale, dh = v.videoHeight * scale;
+            g.drawImage(v, (W - dw) / 2, (H - dh) / 2, dw, dh);
+          } else {
+            var bs = Math.max(W / v.videoWidth, H / v.videoHeight);
+            g.save();
+            g.filter = 'blur(28px) brightness(0.55)';
+            g.drawImage(v, (W - v.videoWidth * bs) / 2, (H - v.videoHeight * bs) / 2,
+                        v.videoWidth * bs, v.videoHeight * bs);
+            g.restore();
+            var fs2 = Math.min(W / v.videoWidth, H / v.videoHeight);
+            var fw = v.videoWidth * fs2, fh = v.videoHeight * fs2;
+            g.drawImage(v, (W - fw) / 2, (H - fh) / 2, fw, fh);
+          }
           requestAnimationFrame(frame);
         }
         v.play();
