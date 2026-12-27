@@ -1143,6 +1143,769 @@ tr:hover td{background:rgba(139,92,246,.05)}
   return { plan: plan, jobsFor: jobsFor, LENGTHS: LENGTHS, SCENE_SEC: SCENE_SEC };
 });
 
+/* ---- characters.js ---- */
+/* CINEMA — Character studio (Idea 9).
+   A character file: locked visual descriptor + deterministic stylised portrait,
+   expression sheet, wardrobe/accessories, age/build, voice profile, movement style.
+   The descriptor is what keeps a character recognisable across videos; the portrait
+   is drawn here in the browser (no model, no key). A photoreal face needs a provider. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.Characters = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  function rng(seed) {
+    var a = (seed >>> 0) || 1;
+    return function () {
+      a += 0x6D2B79F5;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function pick(a, r) { return a[Math.floor(r() * a.length) % a.length]; }
+
+  var SKIN = [
+    { id: 'fair', ar: 'فاتح', hex: '#f0d3bd', shade: '#d9b298' },
+    { id: 'olive', ar: 'قمحي', hex: '#d9a878', shade: '#bd8a5c' },
+    { id: 'tan', ar: 'أسمر', hex: '#b57a4d', shade: '#96603a' },
+    { id: 'brown', ar: 'بني', hex: '#8a5333', shade: '#6d3f26' },
+    { id: 'deep', ar: 'غامق', hex: '#5d3620', shade: '#452714' }
+  ];
+  var HAIR = [
+    { id: 'short', ar: 'قصير' }, { id: 'long', ar: 'طويل' }, { id: 'curly', ar: 'مجعّد' },
+    { id: 'bun', ar: 'كعكة' }, { id: 'bald', ar: 'أصلع' }
+  ];
+  var HAIRCOLOR = [
+    { id: 'black', ar: 'أسود', hex: '#15100f' }, { id: 'brown', ar: 'بني', hex: '#3a2418' },
+    { id: 'auburn', ar: 'نحاسي', hex: '#6b3320' }, { id: 'blond', ar: 'أشقر', hex: '#b98a45' },
+    { id: 'grey', ar: 'شمعة', hex: '#8d8d92' }
+  ];
+  var BUILD = [{ id: 'slim', ar: 'نحيف' }, { id: 'athletic', ar: 'رياضي' }, { id: 'average', ar: 'متوسط' }, { id: 'heavy', ar: 'ممتلئ' }];
+  var FACES = [{ id: 'oval', ar: 'بيضاوي' }, { id: 'round', ar: 'مستدير' }, { id: 'square', ar: 'مربّع' }, { id: 'long', ar: 'طويل' }];
+  var EYES = [{ id: 'wide', ar: 'واسعة' }, { id: 'narrow', ar: 'ضيقة' }, { id: 'almond', ar: 'لوزية' }];
+  var EYECOLOR = [{ id: 'brown', ar: 'بني', hex: '#4a2c18' }, { id: 'black', ar: 'أسود', hex: '#1a1412' }, { id: 'green', ar: 'أخضر', hex: '#3f6b46' }, { id: 'blue', ar: 'أزرق', hex: '#3b5f8a' }];
+  var NOSE = [{ id: 'small', ar: 'صغير' }, { id: 'straight', ar: 'مستقيم' }, { id: 'wide', ar: 'عريض' }];
+  var FACIALHAIR = [{ id: 'none', ar: 'من غير' }, { id: 'stubble', ar: 'خفيف' }, { id: 'beard', ar: 'لحية' }, { id: 'mustache', ar: 'شنب' }];
+  var WARDROBE = [
+    { id: 'shirt', ar: 'قميص قطن', hex: '#2f5f8f' },
+    { id: 'tee', ar: 'تي شيرت', hex: '#8a3b3b' },
+    { id: 'jacket', ar: 'جاكيت', hex: '#2a2a33' },
+    { id: 'hoodie', ar: 'هودي', hex: '#3b4a3a' },
+    { id: 'galabeya', ar: 'جلابية', hex: '#d8d2c4' },
+    { id: 'coat', ar: 'معطف', hex: '#4a3a2a' }
+  ];
+  var ACCESSORY = [
+    { id: 'none', ar: 'مفيش' }, { id: 'glasses', ar: 'نظارة' }, { id: 'earrings', ar: 'حلق' },
+    { id: 'necklace', ar: 'سلسلة' }, { id: 'scarf', ar: 'طرحة' }, { id: 'cap', ar: 'كاب' }
+  ];
+  var WALK = [
+    { id: 'steady', ar: 'خطوة ثابتة', desc: 'walks with a steady, grounded pace, shoulders level' },
+    { id: 'quick', ar: 'سريعة', desc: 'walks quickly, short strides, slightly forward-leaning' },
+    { id: 'heavy', ar: 'تقيلة', desc: 'walks slowly with weight, long pauses between steps' },
+    { id: 'nervous', ar: 'متوترة', desc: 'walks with restless hands, changes pace mid-stride' }
+  ];
+  var VOICE = [
+    { id: 'warm', ar: 'دافي', pitch: 1.0, rate: 0.95 },
+    { id: 'deep', ar: 'غليظ', pitch: 0.75, rate: 0.9 },
+    { id: 'bright', ar: 'حاد', pitch: 1.25, rate: 1.05 },
+    { id: 'soft', ar: 'هادي', pitch: 1.1, rate: 0.88 }
+  ];
+  var TRAITS = ['هادئ', 'فضولي', 'عنيد', 'خجول', 'ساخر', 'جاد', 'متهوّر', 'حنين'];
+  var EXPRESSIONS = [
+    { id: 'neutral', ar: 'محايد' }, { id: 'smile', ar: 'مبتسم' }, { id: 'sad', ar: 'حزين' },
+    { id: 'angry', ar: 'غضبان' }, { id: 'surprised', ar: 'مندهش' }, { id: 'thinking', ar: 'بيفكر' }
+  ];
+
+  /** build a character from a name + optional overrides; deterministic by seed */
+  function create(opts) {
+    opts = opts || {};
+    var seed = (Number(opts.seed) || 1) >>> 0;
+    var r = rng(seed);
+    var name = (opts.name || 'شخصية').trim();
+    var gender = opts.gender === 'f' || opts.gender === 'm' ? opts.gender : (r() > 0.5 ? 'f' : 'm');
+    var c = {
+      id: opts.id || 'ch-' + seed.toString(36) + '-' + Math.floor(r() * 1e5).toString(36),
+      name: name,
+      seed: seed,
+      gender: gender,
+      age: opts.age || (18 + Math.floor(r() * 45)),
+      face: opts.face || pick(FACES, r).id,
+      skin: opts.skin || pick(SKIN, r).id,
+      eyes: opts.eyes || pick(EYES, r).id,
+      eyeColor: opts.eyeColor || pick(EYECOLOR, r).id,
+      nose: opts.nose || pick(NOSE, r).id,
+      hair: opts.hair || (gender === 'f' ? pick(['long', 'curly', 'bun'], r) : pick(['short', 'short', 'curly', 'bald'], r)),
+      hairColor: opts.hairColor || pick(HAIRCOLOR, r).id,
+      facialHair: gender === 'm' ? (opts.facialHair || pick(FACIALHAIR, r).id) : 'none',
+      build: opts.build || pick(BUILD, r).id,
+      wardrobe: opts.wardrobe || pick(WARDROBE, r).id,
+      accessory: opts.accessory || pick(ACCESSORY, r).id,
+      walk: opts.walk || pick(WALK, r).id,
+      voice: opts.voice || pick(VOICE, r).id,
+      traits: opts.traits || [pick(TRAITS, r), pick(TRAITS, r)].filter(function (v, i, a) { return a.indexOf(v) === i; })
+    };
+    c.lock = lockText(c);
+    return c;
+  }
+
+  function find(list, id) { return list.find(function (x) { return x.id === id; }) || list[0]; }
+
+  /** the text that goes into every prompt: this is what carries consistency */
+  function lockText(c) {
+    var skin = find(SKIN, c.skin), hair = find(HAIR, c.hair), hc = find(HAIRCOLOR, c.hairColor);
+    var face = find(FACES, c.face), eyes = find(EYES, c.eyes), ec = find(EYECOLOR, c.eyeColor);
+    var nose = find(NOSE, c.nose), fh = find(FACIALHAIR, c.facialHair);
+    var build = find(BUILD, c.build), ward = find(WARDROBE, c.wardrobe), acc = find(ACCESSORY, c.accessory);
+    var walk = find(WALK, c.walk);
+    return [
+      c.name + ', ' + (c.gender === 'f' ? 'امرأة' : 'رجل') + ', ' + c.age + ' سنة',
+      'وش ' + face.ar + '، بشرة ' + skin.ar + '، عيون ' + eyes.ar + ' ' + ec.ar + '، مناخير ' + nose.ar,
+      'شعر ' + hair.ar + ' ' + hc.ar,
+      fh.id !== 'none' ? 'لحية ' + fh.ar : 'من غير لحية',
+      'جسم ' + build.ar,
+      'لابس ' + ward.ar,
+      acc.id !== 'none' ? 'إكسسوار: ' + acc.ar : 'من غير إكسسوار',
+      'مشية ' + walk.ar + ' (' + walk.desc + ')',
+      'مزاج: ' + (c.traits || []).join(' و')
+    ].join(' · ');
+  }
+
+  /** english prompt fragment (for image/video providers) */
+  function promptFragment(c) {
+    var map = {
+      face: { oval: 'oval face', round: 'round face', square: 'square jaw', long: 'long face' },
+      skin: { fair: 'fair skin', olive: 'olive skin', tan: 'tan skin', brown: 'brown skin', deep: 'deep brown skin' },
+      hair: { short: 'short hair', long: 'long hair', curly: 'curly hair', bun: 'hair in a bun', bald: 'bald' },
+      hc: { black: 'black hair', brown: 'brown hair', auburn: 'auburn hair', blond: 'blond hair', grey: 'grey hair' },
+      eyes: { wide: 'wide eyes', narrow: 'narrow eyes', almond: 'almond eyes' },
+      ec: { brown: 'brown eyes', black: 'dark eyes', green: 'green eyes', blue: 'blue eyes' },
+      build: { slim: 'slim build', athletic: 'athletic build', average: 'average build', heavy: 'heavier build' },
+      ward: { shirt: 'cotton shirt', tee: 't-shirt', jacket: 'jacket', hoodie: 'hoodie', galabeya: 'galabeya', coat: 'long coat' },
+      fh: { none: 'clean shaven', stubble: 'light stubble', beard: 'full beard', mustache: 'moustache' },
+      acc: { none: '', glasses: 'wearing glasses', earrings: 'earrings', necklace: 'necklace', scarf: 'headscarf', cap: 'cap' }
+    };
+    return [
+      c.age + ' year old ' + (c.gender === 'f' ? 'woman' : 'man') + ' named ' + c.name,
+      map.face[c.face], map.skin[c.skin], map.hair[c.hair], map.hc[c.hairColor],
+      map.eyes[c.eyes], map.ec[c.eyeColor], map.fh[c.facialHair], map.build[c.build],
+      'wearing a ' + map.ward[c.wardrobe], map.acc[c.accessory]
+    ].filter(Boolean).join(', ');
+  }
+
+  // ---------------------------------------------------------------- portrait drawing
+  function drawPortrait(ctx, c, W, H, expr) {
+    var skin = find(SKIN, c.skin), shade = skin.shade;
+    var hc = find(HAIRCOLOR, c.hairColor).hex;
+    var ec = find(EYECOLOR, c.eyeColor).hex;
+    var ward = find(WARDROBE, c.wardrobe).hex;
+
+    var cx = W / 2;
+    var headW = W * 0.30, headH = H * 0.26;
+    var headY = H * 0.40;
+    var fw = c.face === 'round' ? 1.08 : c.face === 'square' ? 1.02 : c.face === 'long' ? 0.90 : 1.0;
+    var fh = c.face === 'long' ? 1.16 : c.face === 'round' ? 0.95 : 1.0;
+
+    // background
+    var bg = ctx.createLinearGradient(0, 0, W, H);
+    bg.addColorStop(0, '#1a1436'); bg.addColorStop(1, '#0c1024');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    var halo = ctx.createRadialGradient(cx, headY - headH * 0.2, 0, cx, headY - headH * 0.2, W * 0.55);
+    halo.addColorStop(0, 'rgba(139,92,246,.22)'); halo.addColorStop(1, 'rgba(139,92,246,0)');
+    ctx.fillStyle = halo; ctx.fillRect(0, 0, W, H);
+
+    // hair behind the head (long / curly volume)
+    ctx.fillStyle = hc;
+    if (c.hair === 'long') {
+      ctx.beginPath();
+      ctx.ellipse(cx, headY + headH * 0.10, headW * 0.72, headH * 0.86, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (c.hair === 'curly') {
+      for (var i = 0; i < 18; i++) {
+        var a = (i / 18) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(cx + Math.cos(a) * headW * 0.60, headY + Math.sin(a) * headH * 0.58,
+          headW * 0.16, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (c.hair === 'bun') {
+      ctx.beginPath();
+      ctx.arc(cx, headY - headH * 0.72, headW * 0.20, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // neck (behind the jaw, narrower than the head)
+    ctx.fillStyle = shade;
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(cx - headW * 0.15, headY + headH * 0.42, headW * 0.30, headH * 0.42, headW * 0.08)
+      : ctx.rect(cx - headW * 0.15, headY + headH * 0.42, headW * 0.30, headH * 0.42);
+    ctx.fill();
+
+    // shoulders / wardrobe
+    ctx.fillStyle = ward;
+    ctx.beginPath();
+    ctx.moveTo(cx - W * 0.36, H * 1.02);
+    ctx.quadraticCurveTo(cx - W * 0.31, headY + headH * 0.86, cx - W * 0.12, headY + headH * 0.62);
+    ctx.lineTo(cx + W * 0.12, headY + headH * 0.62);
+    ctx.quadraticCurveTo(cx + W * 0.31, headY + headH * 0.86, cx + W * 0.36, H * 1.02);
+    ctx.closePath(); ctx.fill();
+    // collar
+    ctx.strokeStyle = 'rgba(0,0,0,.25)'; ctx.lineWidth = Math.max(2, W * 0.008);
+    ctx.beginPath();
+    ctx.moveTo(cx - W * 0.12, headY + headH * 0.64);
+    ctx.quadraticCurveTo(cx, headY + headH * 0.80, cx + W * 0.12, headY + headH * 0.64);
+    ctx.stroke();
+
+    // head
+    ctx.fillStyle = skin.hex;
+    ctx.beginPath();
+    ctx.ellipse(cx, headY, headW * fw / 2, headH * fh / 2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    if (c.face === 'square') {
+      ctx.beginPath();
+      ctx.moveTo(cx - headW * fw / 2, headY - headH * 0.10);
+      ctx.lineTo(cx - headW * fw / 2, headY + headH * 0.20);
+      ctx.lineTo(cx + headW * fw / 2, headY + headH * 0.20);
+      ctx.lineTo(cx + headW * fw / 2, headY - headH * 0.10);
+      ctx.closePath(); ctx.fill();
+    }
+
+    // hair on top of the skull (fringe)
+    if (c.hair !== 'bald') {
+      ctx.fillStyle = hc;
+      ctx.beginPath();
+      ctx.ellipse(cx, headY - headH * 0.40, headW * (fw * 0.52), headH * 0.30, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+      if (c.hair === 'long') {
+        // two front strands framing the face
+        ctx.beginPath();
+        ctx.ellipse(cx - headW * 0.52, headY + headH * 0.05, headW * 0.10, headH * 0.42, 0, 0, Math.PI * 2);
+        ctx.ellipse(cx + headW * 0.52, headY + headH * 0.05, headW * 0.10, headH * 0.42, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    // eyes
+    var eyeY = headY - headH * 0.01;
+    var eyeDX = headW * 0.215;
+    var eyeW = c.eyes === 'wide' ? headW * 0.21 : c.eyes === 'narrow' ? headW * 0.15 : headW * 0.18;
+    var eyeH = expr === 'surprised' ? headH * 0.135 : headH * 0.095;
+    [-1, 1].forEach(function (sgn) {
+      ctx.fillStyle = '#f8f4ec';
+      ctx.beginPath();
+      ctx.ellipse(cx + sgn * eyeDX, eyeY, eyeW / 2, eyeH / 2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = ec;
+      ctx.beginPath();
+      ctx.arc(cx + sgn * eyeDX, eyeY, Math.min(eyeW, eyeH) * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#100c16';
+      ctx.beginPath();
+      ctx.arc(cx + sgn * eyeDX, eyeY, Math.min(eyeW, eyeH) * 0.18, 0, Math.PI * 2);
+      ctx.fill();
+      // upper lid line
+      ctx.strokeStyle = 'rgba(30,20,25,.55)'; ctx.lineWidth = Math.max(1.5, headH * 0.012);
+      ctx.beginPath();
+      ctx.moveTo(cx + sgn * eyeDX - eyeW / 2, eyeY - eyeH * 0.42);
+      ctx.lineTo(cx + sgn * eyeDX + eyeW / 2, eyeY - eyeH * 0.42);
+      ctx.stroke();
+    });
+
+    // brows
+    ctx.strokeStyle = hc; ctx.lineWidth = Math.max(2.5, headH * 0.042); ctx.lineCap = 'round';
+    var browLift = expr === 'surprised' ? -headH * 0.055 : expr === 'angry' ? headH * 0.025 : 0;
+    [-1, 1].forEach(function (sgn) {
+      ctx.beginPath();
+      var by = eyeY - headH * 0.155 + browLift;
+      var tilt = expr === 'angry' ? headH * 0.028 : expr === 'sad' ? -headH * 0.022 : 0;
+      ctx.moveTo(cx + sgn * (eyeDX - eyeW * 0.75), by + tilt);
+      ctx.lineTo(cx + sgn * (eyeDX + eyeW * 0.75), by - tilt);
+      ctx.stroke();
+    });
+
+    // nose
+    ctx.strokeStyle = shade; ctx.lineWidth = Math.max(2, headH * 0.024);
+    ctx.beginPath();
+    ctx.moveTo(cx, eyeY + headH * 0.08);
+    ctx.lineTo(cx - (c.nose === 'wide' ? headW * 0.055 : headW * 0.03), eyeY + headH * 0.215);
+    ctx.lineTo(cx + (c.nose === 'wide' ? headW * 0.055 : headW * 0.03), eyeY + headH * 0.225);
+    ctx.stroke();
+
+    // mouth
+    var mouthY = eyeY + headH * 0.34;
+    ctx.strokeStyle = '#6d2f2d'; ctx.lineWidth = Math.max(4, headH * 0.040); ctx.lineCap = 'round';
+    ctx.beginPath();
+    if (expr === 'smile') {
+      ctx.arc(cx, mouthY - headH * 0.06, headW * 0.17, 0.20 * Math.PI, 0.80 * Math.PI);
+    } else if (expr === 'sad') {
+      ctx.arc(cx, mouthY + headH * 0.10, headW * 0.16, 1.20 * Math.PI, 1.80 * Math.PI);
+    } else if (expr === 'angry') {
+      ctx.moveTo(cx - headW * 0.14, mouthY + headH * 0.025);
+      ctx.lineTo(cx + headW * 0.14, mouthY - headH * 0.012);
+    } else if (expr === 'surprised') {
+      ctx.ellipse(cx, mouthY, headW * 0.075, headH * 0.065, 0, 0, Math.PI * 2);
+    } else if (expr === 'thinking') {
+      ctx.moveTo(cx - headW * 0.12, mouthY + headH * 0.012);
+      ctx.lineTo(cx + headW * 0.09, mouthY - headH * 0.022);
+    } else {
+      ctx.moveTo(cx - headW * 0.13, mouthY);
+      ctx.lineTo(cx + headW * 0.13, mouthY);
+    }
+    ctx.stroke();
+
+    // facial hair
+    if (c.facialHair !== 'none') {
+      ctx.fillStyle = hc;
+      ctx.globalAlpha = c.facialHair === 'stubble' ? 0.30 : 0.88;
+      ctx.beginPath();
+      ctx.ellipse(cx, mouthY + headH * 0.08, headW * 0.28, headH * 0.17, 0, 0, Math.PI);
+      ctx.fill();
+      if (c.facialHair === 'mustache') {
+        ctx.beginPath();
+        ctx.ellipse(cx, mouthY - headH * 0.055, headW * 0.14, headH * 0.045, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // accessory
+    if (c.accessory === 'glasses') {
+      ctx.strokeStyle = '#20242c'; ctx.lineWidth = Math.max(2, headH * 0.022);
+      [-1, 1].forEach(function (sgn) {
+        ctx.beginPath();
+        ctx.ellipse(cx + sgn * eyeDX, eyeY, eyeW * 0.90, eyeH * 1.45, 0, 0, Math.PI * 2);
+        ctx.stroke();
+      });
+      ctx.beginPath();
+      ctx.moveTo(cx - eyeDX + eyeW * 0.85, eyeY);
+      ctx.lineTo(cx + eyeDX - eyeW * 0.85, eyeY);
+      ctx.stroke();
+    } else if (c.accessory === 'earrings') {
+      ctx.fillStyle = '#d8b45a';
+      [-1, 1].forEach(function (sgn) {
+        ctx.beginPath();
+        ctx.arc(cx + sgn * headW * 0.52, headY + headH * 0.16, headH * 0.032, 0, Math.PI * 2);
+        ctx.fill();
+      });
+    } else if (c.accessory === 'necklace') {
+      ctx.strokeStyle = '#d8b45a'; ctx.lineWidth = Math.max(2, headH * 0.016);
+      ctx.beginPath();
+      ctx.arc(cx, headY + headH * 0.60, headW * 0.22, 0.18 * Math.PI, 0.82 * Math.PI);
+      ctx.stroke();
+    } else if (c.accessory === 'scarf') {
+      ctx.fillStyle = '#5d3f6b';
+      ctx.beginPath();
+      ctx.ellipse(cx, headY - headH * 0.06, headW * 0.66, headH * 0.62, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(cx - headW * 0.58, headY + headH * 0.30, headW * 0.14, headH * 0.46, 0, 0, Math.PI * 2);
+      ctx.ellipse(cx + headW * 0.58, headY + headH * 0.30, headW * 0.14, headH * 0.46, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (c.accessory === 'cap') {
+      ctx.fillStyle = '#243040';
+      ctx.beginPath();
+      ctx.ellipse(cx, headY - headH * 0.34, headW * 0.60, headH * 0.30, 0, Math.PI, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(cx, headY - headH * 0.30, headW * 0.72, headH * 0.06, 0, 0, Math.PI);
+      ctx.fill();
+    }
+
+    // age lines
+    if (c.age > 45) {
+      ctx.strokeStyle = 'rgba(80,50,35,.32)'; ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx - headW * 0.24, eyeY + headH * 0.03);
+      ctx.lineTo(cx - headW * 0.13, eyeY + headH * 0.05);
+      ctx.moveTo(cx + headW * 0.13, eyeY + headH * 0.05);
+      ctx.lineTo(cx + headW * 0.24, eyeY + headH * 0.03);
+      ctx.stroke();
+    }
+
+    // name band
+    var bandH = Math.round(H * 0.085);
+    var band = ctx.createLinearGradient(0, H - bandH, 0, H);
+    band.addColorStop(0, 'rgba(8,6,16,0)');
+    band.addColorStop(0.45, 'rgba(8,6,16,.75)');
+    band.addColorStop(1, 'rgba(8,6,16,.95)');
+    ctx.fillStyle = band;
+    ctx.fillRect(0, H - bandH, W, bandH);
+    ctx.fillStyle = '#ece9f7';
+    ctx.textAlign = 'center'; ctx.direction = 'rtl';
+    ctx.font = 'bold ' + Math.round(H * 0.040) + 'px "Noto Kufi Arabic",Tahoma';
+    ctx.fillText(c.name, cx, H - bandH * 0.28);
+    return ctx;
+  }
+
+  /** full expression sheet as one canvas */
+  function expressionSheet(c, W, H) {
+    var cols = 3, rows = 2;
+    var cw = W / cols, ch = H / rows;
+    var out = document.createElement('canvas');
+    out.width = W; out.height = H;
+    var g = out.getContext('2d');
+    g.fillStyle = '#0b0916'; g.fillRect(0, 0, W, H);
+    EXPRESSIONS.forEach(function (e, i) {
+      var x = (i % cols) * cw, y = Math.floor(i / cols) * ch;
+      var tile = document.createElement('canvas');
+      tile.width = cw; tile.height = ch;
+      drawPortrait(tile.getContext('2d'), c, cw, ch, e.id);
+      g.drawImage(tile, x, y);
+      g.strokeStyle = 'rgba(139,92,246,.35)'; g.strokeRect(x + .5, y + .5, cw - 1, ch - 1);
+      g.fillStyle = 'rgba(10,8,18,.82)';
+      g.fillRect(x + cw - 92, y + 10, 82, 28);
+      g.fillStyle = '#ece9f7'; g.textAlign = 'center'; g.direction = 'rtl';
+      g.font = 'bold 15px "Noto Kufi Arabic",Tahoma';
+      g.fillText(e.ar, x + cw - 51, y + 30);
+    });
+    return out;
+  }
+
+  return {
+    create: create, lockText: lockText, promptFragment: promptFragment,
+    drawPortrait: drawPortrait, expressionSheet: expressionSheet,
+    EXPRESSIONS: EXPRESSIONS, SKIN: SKIN, HAIR: HAIR, HAIRCOLOR: HAIRCOLOR, BUILD: BUILD,
+    FACES: FACES, EYES: EYES, EYECOLOR: EYECOLOR, NOSE: NOSE, FACIALHAIR: FACIALHAIR,
+    WARDROBE: WARDROBE, ACCESSORY: ACCESSORY, WALK: WALK, VOICE: VOICE, TRAITS: TRAITS
+  };
+});
+
+/* ---- vfx.js ---- */
+/* CINEMA — VFX studio (Idea 10).
+   Real canvas video processing: chroma key + background replacement, rain, fog,
+   smoke, fire, explosion, lighting grade, lens effects, camera shake, motion blur,
+   slow motion, haze/depth. Everything here runs on pixels in the browser.
+   What it is not: no generated footage, no AI rotoscoping, no neural depth. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.VFX = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  var DEFAULTS = {
+    grade: 0,            // 0..1 contrast/saturation lift
+    temp: 0,             // -1 cool .. +1 warm
+    vignette: 0.25,
+    grain: 0.08,
+    key: { on: false, threshold: 0.38, spill: 0.5, bg: null }, // bg = Image or null (transparent->black)
+    rain: 0, fog: 0, smoke: 0, fire: 0, explosion: 0, sparks: 0,
+    shake: 0, motionBlur: 0, bloom: 0, flare: 0, haze: 0, letterbox: 0,
+    speed: 1            // <1 = slow motion (frame hold / interpolation by blending)
+  };
+
+  function merge(base, over) {
+    var out = {};
+    Object.keys(base).forEach(function (k) { out[k] = base[k]; });
+    Object.keys(over || {}).forEach(function (k) { out[k] = over[k]; });
+    return out;
+  }
+
+  // ---------------- chroma key ----------------
+  function chromaKey(g, W, H, opts) {
+    var img;
+    try { img = g.getImageData(0, 0, W, H); } catch (e) { return false; }
+    var d = img.data;
+    var th = (opts.threshold || 0.38) * 255 * 1.6;
+    var spill = opts.spill == null ? 0.5 : opts.spill;
+    for (var i = 0; i < d.length; i += 4) {
+      var r = d[i], gg = d[i + 1], b = d[i + 2];
+      var greenish = gg - Math.max(r, b);
+      if (greenish > th * 0.30) {
+        var a = Math.min(1, (greenish - th * 0.30) / (th * 0.45));
+        d[i + 3] = Math.round(d[i + 3] * (1 - a));
+        // spill suppression: pull the green channel down toward the others
+        d[i + 1] = Math.round(gg - (greenish * spill));
+      }
+    }
+    g.putImageData(img, 0, 0);
+    return true;
+  }
+
+  // ---------------- deterministic particle fields ----------------
+  function rnd(i, seed) {
+    var x = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  }
+
+  function drawRain(g, W, H, t, amt) {
+    var n = Math.round(220 * amt);
+    g.save();
+    g.strokeStyle = 'rgba(190,210,255,' + (0.18 + amt * 0.25) + ')';
+    g.lineWidth = Math.max(1, W / 900);
+    for (var i = 0; i < n; i++) {
+      var sx = rnd(i, 1) * W;
+      var speed = 900 + rnd(i, 2) * 900;
+      var y = ((rnd(i, 3) * H) + t * speed) % (H + 200) - 100;
+      var len = 40 + rnd(i, 4) * 70;
+      g.beginPath();
+      g.moveTo(sx, y);
+      g.lineTo(sx - len * 0.18, y + len);
+      g.stroke();
+    }
+    g.restore();
+  }
+
+  function drawFog(g, W, H, t, amt, color) {
+    g.save();
+    var bands = 7;
+    for (var i = 0; i < bands; i++) {
+      var y = H * (0.25 + i * 0.10) + Math.sin(t * 0.35 + i) * H * 0.02;
+      var grd = g.createLinearGradient(0, y - H * 0.09, 0, y + H * 0.12);
+      var a = (0.05 + amt * 0.16) * (1 - i / bands);
+      grd.addColorStop(0, 'rgba(' + color + ',0)');
+      grd.addColorStop(0.5, 'rgba(' + color + ',' + a.toFixed(3) + ')');
+      grd.addColorStop(1, 'rgba(' + color + ',0)');
+      g.fillStyle = grd;
+      var off = Math.sin(t * 0.25 + i * 1.7) * W * 0.08;
+      g.fillRect(-W * 0.1 + off, y - H * 0.09, W * 1.2, H * 0.22);
+    }
+    g.restore();
+  }
+
+  function drawSmoke(g, W, H, t, amt) {
+    g.save();
+    for (var i = 0; i < Math.round(26 * amt); i++) {
+      var phase = (t * 0.22 + rnd(i, 7)) % 1;
+      var x = W * (0.15 + rnd(i, 8) * 0.7) + Math.sin(t + i) * W * 0.03;
+      var y = H * (1.05 - phase * 1.1);
+      var rad = W * (0.06 + phase * 0.16);
+      var grd = g.createRadialGradient(x, y, 0, x, y, rad);
+      var a = 0.16 * amt * (1 - phase);
+      grd.addColorStop(0, 'rgba(180,180,190,' + a.toFixed(3) + ')');
+      grd.addColorStop(1, 'rgba(180,180,190,0)');
+      g.fillStyle = grd;
+      g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+  }
+
+  function drawFire(g, W, H, t, amt) {
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < Math.round(40 * amt); i++) {
+      var phase = (t * 0.9 + rnd(i, 11)) % 1;
+      var x = W * 0.5 + (rnd(i, 12) - 0.5) * W * 0.28 + Math.sin(t * 3 + i) * W * 0.01;
+      var y = H * (0.92 - phase * 0.55);
+      var rad = W * (0.05 + (1 - phase) * 0.09);
+      var grd = g.createRadialGradient(x, y, 0, x, y, rad);
+      grd.addColorStop(0, 'rgba(255,210,120,' + (0.42 * amt * (1 - phase)).toFixed(3) + ')');
+      grd.addColorStop(0.45, 'rgba(255,120,30,' + (0.28 * amt * (1 - phase)).toFixed(3) + ')');
+      grd.addColorStop(1, 'rgba(120,20,0,0)');
+      g.fillStyle = grd;
+      g.beginPath(); g.arc(x, y, rad, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+  }
+
+  function drawExplosion(g, W, H, t, amt) {
+    // one burst per 2.2s, deterministic
+    var cycle = 2.2;
+    var p = (t % cycle) / cycle;
+    if (p > 0.85) return;
+    var cx = W * 0.5, cy = H * 0.52;
+    var rad = W * (0.06 + p * 0.55) * amt;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    var grd = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(1, rad));
+    grd.addColorStop(0, 'rgba(255,245,210,' + (0.9 * (1 - p)).toFixed(3) + ')');
+    grd.addColorStop(0.35, 'rgba(255,170,60,' + (0.65 * (1 - p)).toFixed(3) + ')');
+    grd.addColorStop(1, 'rgba(90,20,0,0)');
+    g.fillStyle = grd;
+    g.beginPath(); g.arc(cx, cy, Math.max(1, rad), 0, Math.PI * 2); g.fill();
+    for (var i = 0; i < 60; i++) {
+      var a = rnd(i, 21) * Math.PI * 2;
+      var sp = W * (0.10 + rnd(i, 22) * 0.42) * p;
+      var x = cx + Math.cos(a) * sp, y = cy + Math.sin(a) * sp * 0.8 + p * p * H * 0.10;
+      var r2 = Math.max(1, W * 0.006 * (1 - p));
+      g.fillStyle = 'rgba(255,' + Math.round(150 + rnd(i, 23) * 90) + ',60,' + (0.8 * (1 - p)).toFixed(3) + ')';
+      g.beginPath(); g.arc(x, y, r2, 0, Math.PI * 2); g.fill();
+    }
+    g.restore();
+  }
+
+  function drawSparks(g, W, H, t, amt) {
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    for (var i = 0; i < Math.round(70 * amt); i++) {
+      var phase = (t * (0.6 + rnd(i, 31)) + rnd(i, 32)) % 1;
+      var x = W * rnd(i, 33) + Math.sin(t * 2 + i) * W * 0.02;
+      var y = H * (1 - phase);
+      var a = (1 - phase) * 0.7 * amt;
+      g.fillStyle = 'rgba(255,' + Math.round(190 + rnd(i, 34) * 60) + ',120,' + a.toFixed(3) + ')';
+      g.fillRect(x, y, Math.max(1, W * 0.002), Math.max(1, W * 0.002));
+    }
+    g.restore();
+  }
+
+  // ---------------- lens / light ----------------
+  function drawVignette(g, W, H, amt) {
+    if (!amt) return;
+    var grd = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.25, W / 2, H / 2, Math.max(W, H) * 0.72);
+    grd.addColorStop(0, 'rgba(0,0,0,0)');
+    grd.addColorStop(1, 'rgba(0,0,0,' + (0.55 * amt).toFixed(3) + ')');
+    g.fillStyle = grd; g.fillRect(0, 0, W, H);
+  }
+
+  function drawGrain(g, W, H, amt, t) {
+    if (!amt) return;
+    var n = Math.round(W * H * 0.0016 * amt * 4);
+    g.save();
+    for (var i = 0; i < n; i++) {
+      var x = rnd(i, Math.floor(t * 24) + 5) * W;
+      var y = rnd(i + 77, Math.floor(t * 24) + 9) * H;
+      g.fillStyle = 'rgba(255,255,255,' + (rnd(i, 3) * 0.05 * amt).toFixed(3) + ')';
+      g.fillRect(x, y, 1.4, 1.4);
+    }
+    g.restore();
+  }
+
+  function drawFlare(g, W, H, t, amt) {
+    if (!amt) return;
+    var x = W * (0.22 + 0.06 * Math.sin(t * 0.4));
+    var y = H * 0.28;
+    g.save();
+    g.globalCompositeOperation = 'lighter';
+    var grd = g.createRadialGradient(x, y, 0, x, y, W * 0.30 * amt);
+    grd.addColorStop(0, 'rgba(255,240,200,' + (0.55 * amt).toFixed(3) + ')');
+    grd.addColorStop(0.4, 'rgba(255,180,90,' + (0.18 * amt).toFixed(3) + ')');
+    grd.addColorStop(1, 'rgba(255,120,40,0)');
+    g.fillStyle = grd; g.fillRect(0, 0, W, H);
+    // streak
+    var s = g.createLinearGradient(0, y, W, y);
+    s.addColorStop(0, 'rgba(120,180,255,0)');
+    s.addColorStop(0.5, 'rgba(160,210,255,' + (0.16 * amt).toFixed(3) + ')');
+    s.addColorStop(1, 'rgba(120,180,255,0)');
+    g.fillStyle = s; g.fillRect(0, y - H * 0.004, W, H * 0.008);
+    g.restore();
+  }
+
+  function drawHaze(g, W, H, amt) {
+    if (!amt) return;
+    var grd = g.createLinearGradient(0, H * 0.35, 0, H);
+    grd.addColorStop(0, 'rgba(150,170,200,0)');
+    grd.addColorStop(1, 'rgba(150,170,200,' + (0.22 * amt).toFixed(3) + ')');
+    g.fillStyle = grd; g.fillRect(0, H * 0.35, W, H * 0.65);
+  }
+
+  function drawLetterbox(g, W, H, amt) {
+    if (!amt) return;
+    var bar = H * 0.12 * amt;
+    g.fillStyle = '#000';
+    g.fillRect(0, 0, W, bar);
+    g.fillRect(0, H - bar, W, bar);
+  }
+
+  function gradeFilter(p) {
+    var c = 1 + p.grade * 0.25;
+    var s = 1 + p.grade * 0.2;
+    var b = 1 + p.grade * 0.03;
+    var hue = -p.temp * 12;
+    var sepia = p.temp > 0 ? (p.temp * 0.18).toFixed(2) : 0;
+    var parts = ['contrast(' + c.toFixed(2) + ')', 'saturate(' + s.toFixed(2) + ')',
+      'brightness(' + b.toFixed(2) + ')'];
+    if (p.temp) parts.push('hue-rotate(' + hue.toFixed(1) + 'deg)');
+    if (sepia) parts.push('sepia(' + sepia + ')');
+    return parts.join(' ');
+  }
+
+  /**
+   * renderFrame(g, src, W, H, t, params)
+   * src: HTMLVideoElement | HTMLImageElement | HTMLCanvasElement
+   * Draws one fully processed frame.
+   */
+  function renderFrame(g, src, W, H, t, params) {
+    var p = merge(DEFAULTS, params);
+    var shakeX = 0, shakeY = 0;
+    if (p.shake) {
+      shakeX = Math.sin(t * 27) * W * 0.004 * p.shake + Math.sin(t * 41) * W * 0.002 * p.shake;
+      shakeY = Math.cos(t * 23) * H * 0.005 * p.shake;
+    }
+
+    g.save();
+    g.clearRect(0, 0, W, H);
+
+    // background (behind a keyed subject)
+    if (p.key && p.key.on) {
+      if (p.key.bg) drawCover(g, p.key.bg, W, H, 1, 0, 0);
+      else { g.fillStyle = '#000'; g.fillRect(0, 0, W, H); }
+    }
+
+    g.save();
+    g.translate(shakeX, shakeY);
+    g.filter = gradeFilter(p);
+
+    if (p.key && p.key.on) {
+      // draw the source into an offscreen, key it, then composite
+      var off = document.createElement('canvas');
+      off.width = W; off.height = H;
+      var og = off.getContext('2d');
+      og.filter = gradeFilter(p);
+      drawCover(og, src, W, H, 1, 0, 0);
+      og.filter = 'none';
+      chromaKey(og, W, H, p.key);
+      g.filter = 'none';
+      g.drawImage(off, 0, 0);
+    } else {
+      drawCover(g, src, W, H, 1, 0, 0);
+      g.filter = 'none';
+    }
+    g.restore();
+
+    // atmosphere + particles
+    drawHaze(g, W, H, p.haze);
+    if (p.fog) drawFog(g, W, H, t, p.fog, '190,205,225');
+    if (p.smoke) drawSmoke(g, W, H, t, p.smoke);
+    if (p.fire) drawFire(g, W, H, t, p.fire);
+    if (p.explosion) drawExplosion(g, W, H, t, p.explosion);
+    if (p.sparks) drawSparks(g, W, H, t, p.sparks);
+    if (p.rain) drawRain(g, W, H, t, p.rain);
+
+    // lens + film
+    if (p.bloom) {
+      g.save();
+      g.globalCompositeOperation = 'lighter';
+      g.globalAlpha = 0.22 * p.bloom;
+      g.filter = 'blur(' + Math.round(W * 0.012) + 'px) brightness(1.25)';
+      drawCover(g, src, W, H, 1, 0, 0);
+      g.restore();
+    }
+    drawFlare(g, W, H, t, p.flare);
+    drawVignette(g, W, H, p.vignette);
+    drawGrain(g, W, H, p.grain, t);
+    drawLetterbox(g, W, H, p.letterbox);
+    g.restore();
+  }
+
+  function drawCover(g, src, W, H, zoom, dx, dy) {
+    var sw = src.videoWidth || src.naturalWidth || src.width;
+    var sh = src.videoHeight || src.naturalHeight || src.height;
+    if (!sw || !sh) return;
+    var scale = Math.max(W / sw, H / sh) * (zoom || 1);
+    var dw = sw * scale, dh = sh * scale;
+    g.drawImage(src, (W - dw) / 2 + (dx || 0), (H - dh) / 2 + (dy || 0), dw, dh);
+  }
+
+  var PRESETS = {
+    none: {},
+    rain_night: { grade: 0.3, temp: -0.5, rain: 0.8, fog: 0.25, vignette: 0.4, grain: 0.12 },
+    fog_morning: { grade: 0.15, temp: -0.2, fog: 0.8, haze: 0.6, vignette: 0.2 },
+    fire_scene: { grade: 0.35, temp: 0.7, fire: 0.8, sparks: 0.6, vignette: 0.45, grain: 0.15 },
+    explosion: { grade: 0.4, temp: 0.4, explosion: 0.9, shake: 1.2, smoke: 0.5, vignette: 0.5 },
+    hollywood: { grade: 0.35, temp: 0.25, bloom: 0.7, flare: 0.5, vignette: 0.35, letterbox: 1, grain: 0.1 },
+    cold_thriller: { grade: 0.45, temp: -0.8, vignette: 0.5, haze: 0.4, grain: 0.2 },
+    dream: { grade: 0.1, temp: 0.2, bloom: 1, flare: 0.8, fog: 0.3, vignette: 0.15 }
+  };
+
+  return {
+    renderFrame: renderFrame, PRESETS: PRESETS, DEFAULTS: DEFAULTS,
+    chromaKey: chromaKey, drawCover: drawCover
+  };
+});
+
 /* ---- qc.js ---- */
 /* CINEMA — Quality control: pre-export checks on a project.
    Pure logic, no DOM. Returns a list of {level:'error'|'warn'|'ok', code, ar, fix}. */
@@ -1337,6 +2100,7 @@ tr:hover td{background:rgba(139,92,246,.05)}
     projects: [],
     fd: [],
     long: [],
+    chars: [],
     current: null
   };
 
@@ -1345,12 +2109,12 @@ tr:hover td{background:rgba(139,92,246,.05)}
       var raw = localStorage.getItem(KEY);
       if (raw) {
         var o = JSON.parse(raw);
-        if (o) { S.user = o.user || S.user; S.projects = o.projects || []; S.fd = o.fd || []; S.long = o.long || []; }
+        if (o) { S.user = o.user || S.user; S.projects = o.projects || []; S.fd = o.fd || []; S.long = o.long || []; S.chars = o.chars || []; }
       }
     } catch (e) { console.warn('load failed', e); }
   }
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ user: S.user, projects: S.projects, fd: S.fd || [], long: S.long || [] })); }
+    try { localStorage.setItem(KEY, JSON.stringify({ user: S.user, projects: S.projects, fd: S.fd || [], long: S.long || [], chars: S.chars || [] })); }
     catch (e) { toast('مش قادر أحفظ المشروع — مساحة المتصفح اتملّت. امسح مشاريع قديمة.'); }
   }
 
@@ -1476,6 +2240,12 @@ tr:hover td{background:rgba(139,92,246,.05)}
 
   // ---------------- tools catalogue (Idea 6 dashboard) ----------------
   var TOOLS = [
+    { id: 'chars', name: 'استوديو الشخصيات', ic: '🧑', format: 'cine', style: 'night', duration: 30, aspect: '16:9',
+      desc: 'شخصية أصلية بوصف وش وجسم ولبس وصوت ومشية، ملف محفوظ يتستخدم في أكتر من فيلم.',
+      st: 'ok', stTxt: 'شغال' },
+    { id: 'vfx', name: 'استوديو المؤثرات VFX', ic: '✨', format: 'cine', style: 'night', duration: 30, aspect: '16:9',
+      desc: 'كروما كي، مطر وضباب ودخان ونار، إضاءة وعدسة، اهتزاز وبلوم — معالجة بيكسل حقيقية.',
+      st: 'ok', stTxt: 'شغال' },
     { id: 'long', name: 'فيلم طويل (٥–٦٠ دقيقة)', ic: '🎞', format: 'cine', style: 'night', duration: 300, aspect: '16:9',
       desc: 'خطة أفلام طويلة بفصول ومشاهد محسوبة، رندر مشهد بمشهد مع حفظ واستكمال، وحزمة MP4.',
       st: 'ok', stTxt: 'شغال' },
@@ -1599,6 +2369,8 @@ tr:hover td{background:rgba(139,92,246,.05)}
         });
       return;
     }
+    if (id === 'chars') { go('#/chars'); return; }
+    if (id === 'vfx') { go('#/vfx'); return; }
     if (id === 'long') { go('#/long'); return; }
     if (id === 'fd') { go('#/fd'); return; }
     if (id === 'shorts') { go('#/shorts'); return; }
@@ -3463,6 +4235,312 @@ tr:hover td{background:rgba(139,92,246,.05)}
       C.toast('الحزمة اتنزّلت');
     });
   }
+})();
+
+/* ---- app_chars.js ---- */
+/* CINEMA — Character studio UI (Idea 9). */
+(function () {
+  'use strict';
+  var C = window.CINEMA;
+  var $ = C.$, $$ = C.$$, esc = C.esc;
+
+  function store() { C.S.chars = C.S.chars || []; return C.S.chars; }
+  function find(id) { return store().find(function (x) { return x.id === id; }); }
+  function put(o) { var a = store(); var i = a.findIndex(function (x) { return x.id === o.id; }); if (i < 0) a.unshift(o); else a[i] = o; C.save(); }
+
+  function opts(list, cur) {
+    return list.map(function (o) { return '<option value="' + o.id + '"' + (o.id === cur ? ' selected' : '') + '>' + esc(o.ar) + '</option>'; }).join('');
+  }
+  function portraitDataURL(c, w, h, expr) {
+    var cv = document.createElement('canvas');
+    cv.width = w; cv.height = h;
+    Characters.drawPortrait(cv.getContext('2d'), c, w, h, expr || 'neutral');
+    return cv.toDataURL('image/png');
+  }
+
+  C.routes.chars = function (view) {
+    C.setCrumb('استوديو الشخصيات');
+    view.innerHTML = '<h1>استوديو الشخصيات</h1>' +
+      '<p class="muted" style="margin-top:6px">شخصية أصلية: وصف وش وجسم، لبس وإكسسوار، سن، تعبيرات، مشية، وصوت. بتتحفظ كملف وتتستخدم في أكتر من فيلم — الثبات جاي من وصف مقفول بيتكرر في كل برومبت.</p>' +
+      '<div class="card" style="margin-top:16px"><div class="grid g3">' +
+        '<div><label class="f">الاسم</label><input type="text" id="ch_name" placeholder="مثال: سلمى"></div>' +
+        '<div><label class="f">النوع</label><select id="ch_gender"><option value="f">أنثى</option><option value="m">ذكر</option></select></div>' +
+        '<div><label class="f">السن</label><input type="number" id="ch_age" value="27" min="6" max="90"></div>' +
+      '</div>' +
+      '<div class="row" style="margin-top:14px"><button class="btn primary" id="ch_new">اعمل شخصية</button>' +
+      '<span class="tiny dim">الشكل بيتولّد من الـseed — نفس الـseed = نفس الوش.</span></div></div>' +
+      '<div class="card" id="ch_list"></div>';
+
+    $('#ch_new').onclick = function () {
+      var name = $('#ch_name').value.trim();
+      if (!name) { C.toast('اكتب اسم الشخصية'); return; }
+      var c = Characters.create({ name: name, gender: $('#ch_gender').value, age: Number($('#ch_age').value) || 27, seed: Math.floor(Math.random() * 99999) + 1 });
+      put(c);
+      C.go('#/char/' + c.id);
+    };
+    drawList();
+  };
+
+  function drawList() {
+    var host = $('#ch_list');
+    if (!host) return;
+    var arr = store();
+    if (!arr.length) { host.innerHTML = '<h2>مفيش شخصيات لسه</h2><p class="muted tiny" style="margin-top:6px">اعمل أول شخصية فوق.</p>'; return; }
+    host.innerHTML = '<h2>الملفات المحفوظة (' + arr.length + ')</h2><div class="board" style="margin-top:12px">' +
+      arr.map(function (c) {
+        return '<div class="frame"><div class="pic" style="aspect-ratio:3/4"><img src="' + portraitDataURL(c, 300, 400) + '"></div>' +
+          '<div class="cap"><b>' + esc(c.name) + ' · ' + c.age + ' سنة</b>' +
+          '<div class="tiny dim">' + esc((c.traits || []).join(' · ')) + '</div>' +
+          '<div class="row" style="margin-top:8px"><a class="btn sm" href="#/char/' + c.id + '">افتح</a></div></div></div>';
+      }).join('') + '</div>';
+  }
+
+  C.routes.charview = function (view, parts) {
+    var c = find(parts[0]);
+    if (!c) { view.innerHTML = '<div class="card"><h2>الشخصية مش موجودة</h2><div class="row" style="margin-top:12px"><a class="btn primary" href="#/chars">رجوع</a></div></div>'; return; }
+    C.setCrumb(c.name);
+    view.innerHTML =
+      '<div class="row between" style="margin-bottom:10px"><div><h1>' + esc(c.name) + '</h1>' +
+      '<p class="muted tiny">' + c.age + ' سنة · ' + esc(Characters.lockText(c).split(' · ').slice(1, 4).join(' · ')) + '</p></div>' +
+      '<div class="row"><button class="btn sm" id="ch_sheet">شيت التعبيرات PNG</button>' +
+      '<button class="btn sm" id="ch_use">استخدم في فيلم ←</button>' +
+      '<button class="btn sm ghost" id="ch_del">حذف</button></div></div>' +
+      '<div class="grid g2">' +
+        '<div class="card"><canvas id="ch_cv" width="480" height="640" style="width:100%;border-radius:12px;border:1px solid var(--line)"></canvas>' +
+          '<div class="row" style="margin-top:10px;gap:6px"><select id="ch_expr" style="max-width:190px">' +
+          Characters.EXPRESSIONS.map(function (e) { return '<option value="' + e.id + '">' + esc(e.ar) + '</option>'; }).join('') +
+          '</select><button class="btn sm" id="ch_voice">سمع الصوت</button></div></div>' +
+        '<div class="card"><h3>الوصف المقفول</h3>' +
+          '<p class="tiny dim" style="margin-top:6px">النص ده بيتكرر حرفيًا في كل برومبت — ده اللي بيمنع الشخصية إنها تتغيّر بين المشاهد.</p>' +
+          '<div class="prompt" style="margin-top:8px">' + esc(Characters.lockText(c)) + '</div>' +
+          '<div class="prompt" style="margin-top:8px">' + esc(Characters.promptFragment(c)) + '</div>' +
+          '<div class="row" style="margin-top:10px"><button class="btn sm" id="ch_copy">انسخ الوصف</button></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card"><h3>تعديل الشخصية</h3><div class="grid g3" style="margin-top:10px">' +
+        '<div><label class="f">شكل الوش</label><select data-k="face">' + opts(Characters.FACES, c.face) + '</select></div>' +
+        '<div><label class="f">لون البشرة</label><select data-k="skin">' + opts(Characters.SKIN, c.skin) + '</select></div>' +
+        '<div><label class="f">العيون</label><select data-k="eyes">' + opts(Characters.EYES, c.eyes) + '</select></div>' +
+        '<div><label class="f">لون العين</label><select data-k="eyeColor">' + opts(Characters.EYECOLOR, c.eyeColor) + '</select></div>' +
+        '<div><label class="f">المناخير</label><select data-k="nose">' + opts(Characters.NOSE, c.nose) + '</select></div>' +
+        '<div><label class="f">الشعر</label><select data-k="hair">' + opts(Characters.HAIR, c.hair) + '</select></div>' +
+        '<div><label class="f">لون الشعر</label><select data-k="hairColor">' + opts(Characters.HAIRCOLOR, c.hairColor) + '</select></div>' +
+        '<div><label class="f">لحية</label><select data-k="facialHair">' + opts(Characters.FACIALHAIR, c.facialHair) + '</select></div>' +
+        '<div><label class="f">الجسم</label><select data-k="build">' + opts(Characters.BUILD, c.build) + '</select></div>' +
+        '<div><label class="f">اللبس</label><select data-k="wardrobe">' + opts(Characters.WARDROBE, c.wardrobe) + '</select></div>' +
+        '<div><label class="f">إكسسوار</label><select data-k="accessory">' + opts(Characters.ACCESSORY, c.accessory) + '</select></div>' +
+        '<div><label class="f">المشية</label><select data-k="walk">' + opts(Characters.WALK, c.walk) + '</select></div>' +
+        '<div><label class="f">الصوت</label><select data-k="voice">' + opts(Characters.VOICE, c.voice) + '</select></div>' +
+        '<div><label class="f">السن</label><input type="number" data-k="age" value="' + c.age + '" min="6" max="90"></div>' +
+      '</div></div>';
+
+    function repaint() {
+      var expr = $('#ch_expr').value;
+      var cv = $('#ch_cv');
+      Characters.drawPortrait(cv.getContext('2d'), c, cv.width, cv.height, expr);
+    }
+    repaint();
+    $('#ch_expr').onchange = repaint;
+    $$('[data-k]').forEach(function (el) {
+      el.onchange = function () {
+        c[el.dataset.k] = el.type === 'number' ? Number(el.value) : el.value;
+        c.lock = Characters.lockText(c);
+        put(c);
+        repaint();
+        C.render();
+      };
+    });
+    $('#ch_sheet').onclick = function () {
+      var cv = Characters.expressionSheet(c, 1200, 800);
+      cv.toBlob(function (b) { C.download(c.name + '-expressions.png', b); C.toast('شيت التعبيرات اتنزّل'); }, 'image/png');
+    };
+    $('#ch_copy').onclick = function () {
+      var t = Characters.lockText(c) + '\n' + Characters.promptFragment(c);
+      navigator.clipboard && navigator.clipboard.writeText(t).then(function () { C.toast('الوصف اتنسخ'); },
+        function () { C.toast('النسخ مش مسموح — انسخه يدوي من النص'); });
+    };
+    $('#ch_voice').onclick = function () {
+      if (!window.speechSynthesis) { C.toast('المتصفح مش بيدعم النطق'); return; }
+      var v = Characters.VOICE.find(function (x) { return x.id === c.voice; }) || Characters.VOICE[0];
+      var u = new SpeechSynthesisUtterance('أنا ' + c.name + '. ' + (c.traits || []).join(' و') + '.');
+      u.pitch = v.pitch; u.rate = v.rate; u.lang = 'ar-EG';
+      speechSynthesis.cancel(); speechSynthesis.speak(u);
+      C.toast('الصوت ده معاينة من المتصفح — مش ملف صوتي');
+    };
+    $('#ch_use').onclick = function () {
+      var p = C.blankProject('cine');
+      p.name = 'فيلم ' + c.name;
+      p.topic = c.name + ' — ' + (c.traits || []).join(' و');
+      p.style = 'night';
+      var plan = window.CinemaDirector.direct({ topic: p.topic, format: 'shorts', style: 'night', duration: 30, seed: c.seed });
+      plan.scenes.forEach(function (s) { s.prompt = s.prompt + ', character: ' + Characters.promptFragment(c); });
+      p.plan = plan;
+      p.scenes = plan.scenes.map(function (s) { return Object.assign({}, s, { image: null, voice: null }); });
+      p.characterId = c.id;
+      p.characterLock = Characters.lockText(c);
+      C.snapshot(p, 'من استوديو الشخصيات');
+      C.upsert(p);
+      C.toast('اتعمل مشروع بالشخصية — الوصف مربوط بكل مشهد');
+      C.go('#/p/' + p.id + '/plan');
+    };
+    $('#ch_del').onclick = function () {
+      C.S.chars = store().filter(function (x) { return x.id !== c.id; });
+      C.save(); C.go('#/chars');
+    };
+  };
+})();
+
+/* ---- app_vfx.js ---- */
+/* CINEMA — VFX studio UI (Idea 10). Real canvas processing + WebM export. */
+(function () {
+  'use strict';
+  var C = window.CINEMA;
+  var $ = C.$, $$ = C.$$, esc = C.esc;
+
+  var PARAMS = [
+    ['grade', 'تصحيح ألوان', 0, 1],
+    ['temp', 'حرارة اللون', -1, 1],
+    ['vignette', 'فينيت', 0, 1],
+    ['grain', 'حبيبات فيلم', 0, 0.4],
+    ['rain', 'مطر', 0, 1],
+    ['fog', 'ضباب', 0, 1],
+    ['smoke', 'دخان', 0, 1],
+    ['fire', 'نار', 0, 1],
+    ['explosion', 'انفجار', 0, 1],
+    ['sparks', 'شرر', 0, 1],
+    ['shake', 'اهتزاز كاميرا', 0, 1.5],
+    ['bloom', 'بلوم', 0, 1],
+    ['flare', 'عدسة/فلير', 0, 1],
+    ['haze', 'عمق وجو', 0, 1],
+    ['letterbox', 'شرايط سينما', 0, 1]
+  ];
+
+  C.routes.vfx = function (view) {
+    C.setCrumb('استوديو المؤثرات');
+    view.innerHTML = '<h1>استوديو المؤثرات السينمائية</h1>' +
+      '<p class="muted" style="margin-top:6px">معالجة بيكسل حقيقية على الكانفس: كروما كي واستبدال خلفية، مطر/ضباب/دخان/نار/انفجار، إضاءة وعدسة، اهتزاز، بلوم، عمق وجو. الفيديو أو الصورة بتاعتك — مفيش توليد.</p>' +
+      '<div class="grid g2" style="margin-top:16px">' +
+        '<div class="card"><div class="row"><label class="btn primary" style="cursor:pointer">ارفع فيديو أو صورة<input type="file" accept="video/*,image/*" id="vx_file" style="display:none"></label>' +
+        '<span class="tiny dim" id="vx_name">مفيش ملف</span></div>' +
+        '<canvas id="vx_cv" width="960" height="540" style="width:100%;margin-top:12px;border-radius:12px;border:1px solid var(--line);background:#000"></canvas>' +
+        '<div class="row" style="margin-top:10px"><button class="btn sm primary" id="vx_export">صدّر WebM</button>' +
+        '<button class="btn sm" id="vx_frame">صدّر فريم PNG</button>' +
+        '<span class="tiny dim" id="vx_msg"></span></div></div>' +
+        '<div class="card"><h3>المؤثرات</h3><div id="vx_controls" style="margin-top:10px;max-height:420px;overflow:auto"></div>' +
+        '<div class="sep"></div><h3>كروما كي</h3>' +
+        '<div class="row" style="margin-top:8px"><label class="btn sm ghost" style="cursor:pointer">خلفية بديلة<input type="file" accept="image/*" id="vx_bg" style="display:none"></label>' +
+        '<span class="tiny dim" id="vx_bgname">مفيش خلفية</span></div>' +
+        '<div class="grid g2" style="margin-top:8px"><div><label class="f">عتبة الكي</label><input type="range" id="vx_th" min="10" max="90" value="38" style="width:100%"></div>' +
+        '<div><label class="f">إزالة التسريب الأخضر</label><input type="range" id="vx_spill" min="0" max="100" value="50" style="width:100%"></div></div>' +
+        '<p class="tiny dim" style="margin-top:8px">الكي بيشتغل على البيكسل: بيشيل الأخضر وبيصحح التسريب. مش روتوسكوب AI — الشعر والحواف الناعمة محتاجين مزوّد.</p></div>' +
+      '</div>' +
+      '<div class="card"><h3>بريستات</h3><div class="row" id="vx_presets" style="margin-top:10px"></div></div>';
+
+    var cv = $('#vx_cv');
+    var g = cv.getContext('2d');
+    var src = null, isVideo = false, bgImg = null, raf = null, t0 = performance.now();
+    var params = Object.assign({}, VFX.DEFAULTS);
+    params.key = { on: false, threshold: 0.38, spill: 0.5, bg: null };
+
+    // build sliders
+    var host = $('#vx_controls');
+    PARAMS.forEach(function (p) {
+      var row = document.createElement('div');
+      row.style.marginBottom = '8px';
+      row.innerHTML = '<label class="f">' + p[1] + ' <span class="dim" id="lab_' + p[0] + '">' + (params[p[0]] || 0) + '</span></label>' +
+        '<input type="range" data-p="' + p[0] + '" min="' + p[2] + '" max="' + p[3] + '" step="0.01" value="' + (params[p[0]] || 0) + '" style="width:100%">';
+      host.appendChild(row);
+      row.querySelector('input').oninput = function () {
+        params[p[0]] = Number(this.value);
+        $('#lab_' + p[0]).textContent = this.value;
+      };
+    });
+
+    // presets
+    Object.keys(VFX.PRESETS).forEach(function (k) {
+      var names = {
+        none: 'من غير', rain_night: 'ليل ومطر', fog_morning: 'ضباب الصبح', fire_scene: 'نار',
+        explosion: 'انفجار', hollywood: 'هوليوود', cold_thriller: 'برد وقلق', dream: 'حلم'
+      };
+      var b = document.createElement('button');
+      b.className = 'btn sm';
+      b.textContent = names[k] || k;
+      b.onclick = function () {
+        var pr = VFX.PRESETS[k];
+        PARAMS.forEach(function (p) { params[p[0]] = pr[p[0]] != null ? pr[p[0]] : 0; });
+        $$('[data-p]').forEach(function (inp) { inp.value = params[inp.dataset.p] || 0; $('#lab_' + inp.dataset.p).textContent = inp.value; });
+        C.toast('بريست: ' + b.textContent);
+      };
+      $('#vx_presets').appendChild(b);
+    });
+
+    $('#vx_th').oninput = function () { params.key.threshold = Number(this.value) / 100; };
+    $('#vx_spill').oninput = function () { params.key.spill = Number(this.value) / 100; };
+
+    $('#vx_file').onchange = function () {
+      var f = this.files[0];
+      if (!f) return;
+      $('#vx_name').textContent = f.name + ' · ' + C.bytes(f.size);
+      var url = URL.createObjectURL(f);
+      if (f.type.indexOf('video') === 0) {
+        isVideo = true;
+        var v = document.createElement('video');
+        v.src = url; v.loop = true; v.muted = true; v.playsInline = true;
+        v.onloadeddata = function () {
+          src = v;
+          cv.width = v.videoWidth; cv.height = v.videoHeight;
+          v.play();
+          loop();
+        };
+      } else {
+        isVideo = false;
+        var im = new Image();
+        im.onload = function () { src = im; cv.width = im.naturalWidth; cv.height = im.naturalHeight; loop(); };
+        im.src = url;
+      }
+    };
+    $('#vx_bg').onchange = function () {
+      var f = this.files[0];
+      if (!f) return;
+      var im = new Image();
+      im.onload = function () { bgImg = im; params.key.on = true; params.key.bg = im; $('#vx_bgname').textContent = f.name; };
+      im.src = URL.createObjectURL(f);
+    };
+
+    function loop() {
+      if (!src) return;
+      var t = (performance.now() - t0) / 1000;
+      params.key.bg = bgImg;
+      VFX.renderFrame(g, src, cv.width, cv.height, t, params);
+      raf = requestAnimationFrame(loop);
+    }
+
+    $('#vx_frame').onclick = function () {
+      if (!src) { C.toast('ارفع ملف الأول'); return; }
+      cv.toBlob(function (b) { C.download('vfx-frame.png', b); C.toast('الفريم اتنزّل'); }, 'image/png');
+    };
+
+    $('#vx_export').onclick = function () {
+      if (!src) { C.toast('ارفع ملف الأول'); return; }
+      var msg = $('#vx_msg');
+      var mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+        .find(function (m) { return MediaRecorder.isTypeSupported(m); });
+      var stream = cv.captureStream(30);
+      var rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 5_000_000 });
+      var parts = [];
+      rec.ondataavailable = function (e) { if (e.data.size) parts.push(e.data); };
+      rec.onstop = function () {
+        var blob = new Blob(parts, { type: 'video/webm' });
+        C.download('vfx-export.webm', blob);
+        msg.textContent = 'تم: ' + C.bytes(blob.size) + ' · WebM';
+        C.toast('التصدير خلص');
+      };
+      var dur = 6;
+      msg.textContent = 'بصدّر ' + dur + ' ث…';
+      rec.start(120);
+      setTimeout(function () { rec.stop(); stream.getTracks().forEach(function (t) { t.stop(); }); }, dur * 1000);
+    };
+  };
 })();
 
 </script>
