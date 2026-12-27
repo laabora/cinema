@@ -2327,13 +2327,43 @@ window.CinemaDub = (function () {
     try { return window.speechSynthesis ? (speechSynthesis.getVoices() || []) : []; } catch (e) { return []; }
   }
 
+  // Every voice the device offers, ranked for a dialect: exact lang, same language, then the rest.
+  function voiceOptions(dialectId) {
+    var d = dialect(dialectId), want = d.lang.toLowerCase(), base = want.split('-')[0];
+    var out = [];
+    allVoices().forEach(function (v) {
+      var l = (v.lang || '').toLowerCase().replace('_', '-');
+      var match = l === want ? 'exact' : l.indexOf(base) === 0 ? 'lang' : 'other';
+      out.push({ voice: v, match: match });
+    });
+    var rank = { exact: 0, lang: 1, other: 2 };
+    out.sort(function (a, b) {
+      if (rank[a.match] !== rank[b.match]) return rank[a.match] - rank[b.match];
+      return String(a.voice.name).localeCompare(String(b.voice.name));
+    });
+    return out;
+  }
   function voicesFor(dialectId) {
-    var d = dialect(dialectId), base = d.lang.split('-')[0].toLowerCase();
+    return voiceOptions(dialectId).filter(function (o) { return o.match !== 'other'; })
+      .map(function (o) { return o.voice; });
+  }
+  function arabicVoiceCount() {
+    return allVoices().filter(function (v) { return /^ar/i.test(v.lang || ''); }).length;
+  }
+  function bestVoice(dialectId) {
+    var opts = voiceOptions(dialectId);
+    return opts.length ? opts[0].voice : null;
+  }
+  // last resort when the device has no Arabic voice: prefer an English one, else anything
+  function fallbackVoice() {
     var vs = allVoices();
-    var exact = vs.filter(function (v) { return v.lang && v.lang.toLowerCase().replace('_', '-') === d.lang.toLowerCase(); });
-    if (exact.length) return exact;
-    var loose = vs.filter(function (v) { return v.lang && v.lang.toLowerCase().indexOf(base) === 0; });
-    return loose;
+    return vs.filter(function (v) { return /^en/i.test(v.lang || ''); })[0] || vs[0] || null;
+  }
+  function findVoice(uriOrName) {
+    if (!uriOrName) return null;
+    var vs = allVoices();
+    return vs.filter(function (v) { return v.voiceURI === uriOrName; })[0] ||
+      vs.filter(function (v) { return v.name === uriOrName; })[0] || null;
   }
 
   // Arabic speech at rate 1 reads roughly 13.5 characters a second; English ~ 15.
@@ -2362,7 +2392,7 @@ window.CinemaDub = (function () {
         start: round(t), dur: round(use), natural: round(dur), rate: round(needRate),
         warn: slot && (needRate >= 1.79 || needRate <= 0.61) ? 'السطر مش بيتظبط على المدة — اقصر النص أو زوّد المدة' : ''
       });
-      t += use + gap;
+      t += use + (ln.pause == null ? gap : Math.max(0, Number(ln.pause) || 0));
     });
     return out;
   }
@@ -2384,7 +2414,7 @@ window.CinemaDub = (function () {
         start: round(t), dur: round(use), natural: round(natural), rate: round(rate),
         warn: scale >= 1.59 || scale <= 0.71 ? 'المدة ضيقة على النص — زوّد مدة الفيديو أو اختصر' : ''
       });
-      t += use + gap;
+      t += use + (ln.pause == null ? gap : Math.max(0, Number(ln.pause) || 0));
     });
     return out;
   }
@@ -2435,50 +2465,121 @@ window.CinemaDub = (function () {
       }).catch(function () { return null; });
   }
 
-  // Real mix: every line placed at its planned start, music underneath with ducking, rendered offline.
+  function db(x) { return 20 * Math.log10(Math.max(1e-7, x)); }
+  function curve(points) { return new Float32Array(points); }
+  // soft knee limiter + peak normalisation, measured before and after
+  function master(buffer, opts) {
+    opts = opts || {};
+    var target = opts.targetPeak || 0.891;      // -1 dBFS
+    var knee = opts.knee || 0.85;
+    var chans = [], c, i;
+    for (c = 0; c < buffer.numberOfChannels; c++) chans.push(buffer.getChannelData(c));
+    function stats() {
+      var peak = 0, sum = 0, n = 0, clipped = 0;
+      for (var ci = 0; ci < chans.length; ci++) {
+        var d = chans[ci];
+        for (var k = 0; k < d.length; k++) {
+          var a = Math.abs(d[k]);
+          if (a > peak) peak = a;
+          sum += d[k] * d[k]; n++;
+          if (a >= 0.999) clipped++;
+        }
+      }
+      return { peak: db(peak), rms: db(Math.sqrt(sum / Math.max(1, n))), clipped: clipped };
+    }
+    var before = stats();
+    var gain = before.peak > -120 ? target / Math.pow(10, before.peak / 20) : 1;
+    for (c = 0; c < chans.length; c++) {
+      var d2 = chans[c];
+      for (i = 0; i < d2.length; i++) {
+        var x = d2[i] * gain;
+        if (x > knee) x = knee + (1 - knee) * Math.tanh((x - knee) / (1 - knee));
+        else if (x < -knee) x = -knee - (1 - knee) * Math.tanh((-x - knee) / (1 - knee));
+        d2[i] = x;
+      }
+    }
+    var after = stats();
+    return {
+      peakBeforeDb: Math.round(before.peak * 10) / 10, rmsBeforeDb: Math.round(before.rms * 10) / 10,
+      clippedBefore: before.clipped, gainDb: Math.round(db(gain) * 10) / 10,
+      peakAfterDb: Math.round(after.peak * 10) / 10, rmsAfterDb: Math.round(after.rms * 10) / 10,
+      clippedAfter: after.clipped, targetDb: Math.round(db(target) * 10) / 10
+    };
+  }
+
+  // gain envelope: smooth rise, hold, smooth fall (no clicks at the joins)
+  function envelope(fi, fo, dur, peak) {
+    var n = 48, out = curve(n);
+    fi = Math.max(0.001, Math.min(fi, dur / 2));
+    fo = Math.max(0.001, Math.min(fo, dur / 2));
+    for (var i = 0; i < n; i++) {
+      var t = (i / (n - 1)) * dur, g = peak;
+      if (t < fi) g = peak * (0.5 - 0.5 * Math.cos(Math.PI * (t / fi)));
+      else if (t > dur - fo) g = peak * (0.5 - 0.5 * Math.cos(Math.PI * ((dur - t) / fo)));
+      out[i] = g;
+    }
+    return out;
+  }
+
+  // Real mix: every line on its mark, music ducked under speech, then normalise + limit.
   function mix(cfg) {
     var lines = cfg.lines || [], duration = Math.max(1, cfg.duration || 10);
     var AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     if (!AC) return Promise.reject(new Error('OfflineAudioContext مش مدعوم'));
     var ac = new AC(2, Math.ceil(duration * 48000), 48000);
-    var master = ac.createGain();
-    master.gain.value = 0.95;
-    master.connect(ac.destination);
+    var out = ac.createGain();
+    out.gain.value = 1;
+    out.connect(ac.destination);
     var voiceBus = ac.createGain();
     voiceBus.gain.value = cfg.voiceLevel == null ? 1 : cfg.voiceLevel;
-    voiceBus.connect(master);
+    voiceBus.connect(out);
     var musicBus = ac.createGain();
     var ml = cfg.musicLevel == null ? 0.3 : cfg.musicLevel;
     musicBus.gain.value = ml;
-    musicBus.connect(master);
+    musicBus.connect(out);
 
     var jobs = [];
     lines.forEach(function (l) {
       if (!l.audio) return;
       jobs.push(decode(ac, l.audio).then(function (buf) {
         if (!buf) return;
+        var rate = l.rate && l.rate > 0 ? l.rate : 1;
         var src = ac.createBufferSource();
         src.buffer = buf;
-        if (l.rate && Math.abs(l.rate - 1) > 0.02) src.playbackRate.value = l.rate;
+        src.playbackRate.value = rate;
+        var t0 = Math.max(0, l.start);
+        var dur = Math.min(buf.duration / rate, Math.max(0.2, l.dur || buf.duration));
+        var peak = l.volume == null ? 1 : Math.max(0, l.volume);
         var g = ac.createGain();
-        var t0 = Math.max(0, l.start), dur = Math.min(buf.duration / (l.rate || 1), Math.max(0.2, l.dur || buf.duration));
-        var fi = Math.min(0.06, dur / 4), fo = Math.min(0.08, dur / 4);
-        g.gain.setValueAtTime(0, t0);
-        g.gain.linearRampToValueAtTime(1, t0 + fi);
-        g.gain.setValueAtTime(1, Math.max(t0 + fi, t0 + dur - fo));
-        g.gain.linearRampToValueAtTime(0, t0 + dur);
+        g.gain.value = 0;
+        try { g.gain.setValueCurveAtTime(envelope(0.06, 0.10, dur, peak), t0, dur); }
+        catch (e) { g.gain.setValueAtTime(peak, t0); }
         src.connect(g); g.connect(voiceBus);
         src.start(t0);
         src.stop(Math.min(duration, t0 + dur + 0.02));
-        if (cfg.duck) {
-          // pull the music down under each spoken line
-          musicBus.gain.setValueAtTime(ml, Math.max(0, t0 - 0.12));
-          musicBus.gain.linearRampToValueAtTime(ml * 0.32, t0 + 0.08);
-          musicBus.gain.setValueAtTime(ml * 0.32, Math.max(t0 + 0.08, t0 + dur));
-          musicBus.gain.linearRampToValueAtTime(ml, Math.min(duration, t0 + dur + 0.35));
-        }
       }));
     });
+    if (cfg.duck && cfg.music && lines.length) {
+      // one gain curve for the whole music bed: dips under every spoken line, no overlapping automation
+      var step = 0.05, n = Math.max(2, Math.ceil(duration / step) + 1);
+      var c = new Float32Array(n);
+      var duckTo = ml * 0.3, rampIn = 0.15, rampOut = 0.45;
+      for (var i2 = 0; i2 < n; i2++) {
+        var tt = Math.min(duration, i2 * step), g2 = ml;
+        for (var j = 0; j < lines.length; j++) {
+          var l2 = lines[j], a2 = Math.max(0, l2.start - rampIn), b2 = l2.start + (l2.dur || 0) + rampOut;
+          if (tt < a2 || tt > b2) continue;
+          var k2 = 1;
+          if (tt < l2.start) k2 = (tt - a2) / rampIn;
+          else if (tt > l2.start + (l2.dur || 0)) k2 = 1 - (tt - (l2.start + (l2.dur || 0))) / rampOut;
+          k2 = Math.max(0, Math.min(1, k2));
+          k2 = 0.5 - 0.5 * Math.cos(Math.PI * k2);
+          g2 = Math.min(g2, ml + (duckTo - ml) * k2);
+        }
+        c[i2] = g2;
+      }
+      try { musicBus.gain.setValueCurveAtTime(c, 0, duration); } catch (e3) { musicBus.gain.value = ml; }
+    }
     if (cfg.music) {
       jobs.push(decode(ac, cfg.music).then(function (buf) {
         if (!buf) return;
@@ -2489,7 +2590,10 @@ window.CinemaDub = (function () {
         src.stop(duration);
       }));
     }
-    return Promise.all(jobs).then(function () { return ac.startRendering(); }).then(encodeWAV);
+    return Promise.all(jobs).then(function () { return ac.startRendering(); }).then(function (buf) {
+      var stats = master(buf, { targetPeak: cfg.targetPeak });
+      return { blob: encodeWAV(buf), stats: stats };
+    });
   }
 
   function manifest(p, lines, cast) {
@@ -2499,7 +2603,9 @@ window.CinemaDub = (function () {
       createdAt: new Date().toISOString(),
       duration: p && p.dub ? p.dub.duration : null,
       cast: (cast || []).map(function (c) {
-        return { id: c.id, name: c.name, dialect: c.dialect, dialectName: dialect(c.dialect).name, voice: c.voiceName || '', rate: c.rate, pitch: c.pitch };
+        return { id: c.id, name: c.name, dialect: c.dialect, dialectName: dialect(c.dialect).name,
+          voice: c.voiceName || '', voiceURI: c.voiceURI || '', rate: c.rate, pitch: c.pitch,
+          volume: c.volume == null ? 1 : c.volume, pauseAfter: c.pause == null ? null : c.pause };
       }),
       lines: (lines || []).map(function (l) {
         return { speaker: l.speaker, text: l.text, translation: l.trans, start: l.start, duration: l.dur, rate: l.rate, hasAudio: !!l.audio };
@@ -2521,6 +2627,7 @@ window.CinemaDub = (function () {
 
   return {
     DIALECTS: DIALECTS, dialect: dialect, allVoices: allVoices, voicesFor: voicesFor, estimate: estimate,
+    voiceOptions: voiceOptions, bestVoice: bestVoice, fallbackVoice: fallbackVoice, findVoice: findVoice, arabicVoiceCount: arabicVoiceCount, master: master,
     plan: plan, fit: fit, srt: srt, tc: tc, encodeWAV: encodeWAV, mix: mix, manifest: manifest,
     ffmpegCommand: ffmpegCommand
   };
@@ -5817,15 +5924,34 @@ window.CinemaDub = (function () {
       C.S.dub = {
         videoName: '', duration: 30, lang: 'en',
         cast: [
-          { id: 's1', name: 'متحدث ١', dialect: 'eg', voiceName: '', rate: 1, pitch: 1 },
-          { id: 's2', name: 'متحدث ٢', dialect: 'sa', voiceName: '', rate: 1, pitch: 1 }
+          { id: 's1', name: 'متحدث ١', dialect: 'eg', voiceName: '', voiceURI: '', rate: 1, pitch: 1, volume: 1, pause: 0.25 },
+          { id: 's2', name: 'متحدث ٢', dialect: 'sa', voiceName: '', voiceURI: '', rate: 1, pitch: 1, volume: 1, pause: 0.25 }
         ],
-        lines: [], plan: [], glossary: '',
-        mix: { musicName: '', music: '', musicLevel: 0.3, duck: true, voiceLevel: 1 },
+        lines: [], plan: [], glossary: '', lastStats: null,
+        mix: { musicName: '', music: '', musicLevel: 0.3, duck: true, voiceLevel: 1, gap: 0.25, targetPeak: 0.891 },
         subs: { useTranslation: false }
       };
     }
-    return C.S.dub;
+    var d = C.S.dub;
+    (d.cast || []).forEach(function (c) {
+      if (c.voiceURI == null) c.voiceURI = '';
+      if (c.volume == null) c.volume = 1;
+      if (c.pause == null) c.pause = 0.25;
+    });
+    if (d.mix.gap == null) d.mix.gap = 0.25;
+    if (d.mix.targetPeak == null) d.mix.targetPeak = 0.891;
+    return d;
+  }
+
+  // what the device actually offers, said out loud instead of an empty list
+  function voiceSituation() {
+    var all = D.allVoices(), ar = D.arabicVoiceCount();
+    var best = D.bestVoice('eg') || D.fallbackVoice();
+    return {
+      total: all.length, arabic: ar,
+      suggestion: best ? (best.name + ' — ' + best.lang) : '',
+      none: all.length === 0, noArabic: all.length > 0 && ar === 0
+    };
   }
   function save() { C.save(); }
   function speakerName(id) {
@@ -5880,6 +6006,9 @@ window.CinemaDub = (function () {
           '<div><label class="f">مستوى الموسيقى (' + Math.round(s.mix.musicLevel * 100) + '%)</label>' +
             '<input type="range" min="0" max="100" value="' + Math.round(s.mix.musicLevel * 100) + '" id="d_mlevel" style="width:100%"></div>' +
           '<div><label class="f">خفض الموسيقى تحت الكلام</label><select id="d_duck">' + opts([['1', 'مفعّل'], ['0', 'مقفول']], s.mix.duck ? '1' : '0') + '</select></div>' +
+          '<div><label class="f">وقفة بين الجمل (ث)</label><input type="number" step="0.05" min="0" max="3" id="d_gap" value="' + s.mix.gap + '"></div>' +
+          '<div><label class="f">أعلى مستوى مسموح</label><select id="d_peak">' +
+            opts([['0.891', '−1 dBFS (موصى)'], ['0.794', '−2 dBFS'], ['1', 'من غير ليمتر']], String(s.mix.targetPeak)) + '</select></div>' +
         '</div>' +
         '<div class="row" style="margin-top:12px;gap:6px;flex-wrap:wrap">' +
           '<button class="btn primary" id="d_mix">اخلط ونزّل WAV</button>' +
@@ -5887,7 +6016,7 @@ window.CinemaDub = (function () {
           '<button class="btn ghost" id="d_manifest">نزّل خطة الدبلجة JSON</button>' +
           '<button class="btn ghost" id="d_cmd">أمر FFmpeg للدمج</button>' +
         '</div>' +
-        '<div id="d_mixout" style="margin-top:12px"></div></div>';
+        '<div id="d_mixout" style="margin-top:12px">' + (s.lastStats ? '<p class="tiny dim">آخر مكس: قمة ' + s.lastStats.peakAfterDb + ' dBFS · RMS ' + s.lastStats.rmsAfterDb + ' dBFS · clipping ' + s.lastStats.clippedAfter + '</p>' : '') + '</div></div>';
     wire(view);
   }
 
@@ -5896,24 +6025,55 @@ window.CinemaDub = (function () {
     var host = $('#d_cast');
     if (!host) return;
     var all = D.allVoices();
-    host.innerHTML = '<table><thead><tr><th>المتحدث</th><th>اللهجة</th><th>صوت الجهاز</th><th>سرعة</th><th>حدة</th><th></th></tr></thead><tbody>' +
+    var sit = voiceSituation();
+    var banner = '';
+    if (sit.none) {
+      banner = '<div class="card warnbox" style="margin:8px 0;padding:10px 12px"><b class="tiny">المتصفح مش لاقي أي صوت نطق على الجهاز ده.</b>' +
+        '<div class="tiny" style="margin-top:4px">المعاينة الصوتية مش هتشتغل هنا. البدائل: ارفع ملف WAV لكل سطر (شغال ١٠٠٪)، أو افتح الاستوديو على الموبايل/ويندوز (فيهم أصوات عربية مدمجة)، أو وصّل مزوّد TTS مرخّص (Azure Speech / Google Cloud TTS / ElevenLabs).</div></div>';
+    } else if (sit.noArabic) {
+      banner = '<div class="card warnbox" style="margin:8px 0;padding:10px 12px"><b class="tiny">مفيش صوت عربي على الجهاز ده (' + sit.total + ' صوت، ولا واحد عربي).</b>' +
+        '<div class="tiny" style="margin-top:4px">أي صوت غير عربي هينطق العربي بلكنة غلط، فمش بنسميه «بديل». الحلول الحقيقية: (١) ملف WAV لكل سطر — شغال دلوقتي، (٢) تركيب حزمة صوت عربي في النظام، (٣) مزوّد TTS عربي مرخّص (Azure / Google / ElevenLabs). ' +
+        'ولو عايز تجرّب صوت الجهاز برضه: <b>' + esc(sit.suggestion) + '</b> — للمعاينة بس.</div></div>';
+    } else {
+      banner = '<p class="tiny dim" style="margin:8px 0">أصوات الجهاز: ' + sit.total + ' صوت، منهم ' + sit.arabic + ' عربي.</p>';
+    }
+    host.innerHTML = banner +
+      '<table><thead><tr><th>المتحدث</th><th>اللهجة</th><th>الصوت (كل أصوات الجهاز)</th><th>سرعة</th><th>طبقة</th><th>مستوى</th><th>وقفة بعد الجمل (ث)</th><th></th></tr></thead><tbody>' +
       s.cast.map(function (c) {
-        var vs = D.voicesFor(c.dialect);
+        var opts = D.voiceOptions(c.dialect);
+        var list = '<option value="">أفضل مطابقة تلقائي</option>' + opts.map(function (o) {
+          var tag = o.match === 'exact' ? ' ✓ لهجة مطابقة' : o.match === 'lang' ? ' · نفس اللغة' : ' · لغة مختلفة';
+          var sel = (c.voiceURI && (c.voiceURI === o.voice.voiceURI || c.voiceName === o.voice.name)) ? ' selected' : '';
+          return '<option value="' + esc(o.voice.voiceURI || o.voice.name) + '"' + sel + '>' +
+            esc(o.voice.name + ' — ' + o.voice.lang + tag) + '</option>';
+        }).join('');
         return '<tr data-cast="' + c.id + '">' +
           '<td><input type="text" class="in-sm" data-cname="' + c.id + '" value="' + esc(c.name) + '"></td>' +
-          '<td><select data-cdial="' + c.id + '">' + opts(D.DIALECTS.map(function (d) { return [d.id, d.name + ' · ' + d.lang]; }), c.dialect) + '</select></td>' +
-          '<td><select data-cvoice="' + c.id + '">' + (vs.length ? opts(vs.map(function (v) { return [v.name, v.name + ' — ' + v.lang]; }), c.voiceName) : '<option value="">مفيش صوت على الجهاز</option>') + '</select></td>' +
+          '<td><select data-cdial="' + c.id + '">' + opts2(D.DIALECTS.map(function (d) { return [d.id, d.name + ' · ' + d.lang]; }), c.dialect) + '</select></td>' +
+          '<td><select data-cvoice="' + c.id + '" style="min-width:190px">' + list + '</select></td>' +
           '<td><input type="number" step="0.05" min="0.6" max="1.6" class="in-xs" data-crate="' + c.id + '" value="' + c.rate + '"></td>' +
           '<td><input type="number" step="0.05" min="0.5" max="1.8" class="in-xs" data-cpitch="' + c.id + '" value="' + c.pitch + '"></td>' +
+          '<td><input type="range" min="0" max="150" value="' + Math.round((c.volume == null ? 1 : c.volume) * 100) + '" data-cvol="' + c.id + '" style="width:80px"></td>' +
+          '<td><input type="number" step="0.05" min="0" max="3" class="in-xs" data-cpause="' + c.id + '" value="' + (c.pause == null ? 0.25 : c.pause) + '"></td>' +
           '<td class="row" style="gap:4px"><button class="btn sm ghost" data-cplay="' + c.id + '">معاينة</button>' +
           '<button class="btn sm ghost" data-cdel="' + c.id + '">✕</button></td></tr>';
       }).join('') + '</tbody></table>' +
-      '<p class="tiny dim" style="margin-top:8px">أصوات الجهاز (' + all.length + ' صوت متاح) للمعاينة بس — مش بتتصدّر مع الفيديو. الصوت النهائي: ملفات WAV بتستوردها لكل سطر، أو مزوّد صوت مرخّص.</p>';
+      '<p class="tiny dim" style="margin-top:8px">اختيار الصوت والسرعة والطبقة والمستوى والوقفة بيتحفظوا مع المشروع، وبيدخلوا في خطة التوقيت والمكس والتصدير.</p>';
     C.$$('[data-cname]').forEach(function (el) { el.onblur = function () { findCast(el.dataset.cname).name = this.value; save(); renderCast(); }; });
     C.$$('[data-cdial]').forEach(function (el) { el.onchange = function () { findCast(el.dataset.cdial).dialect = this.value; save(); renderCast(); }; });
-    C.$$('[data-cvoice]').forEach(function (el) { el.onchange = function () { findCast(el.dataset.cvoice).voiceName = this.value; save(); }; });
-    C.$$('[data-crate]').forEach(function (el) { el.onchange = function () { findCast(el.dataset.crate).rate = Number(this.value) || 1; save(); }; });
+    C.$$('[data-cvoice]').forEach(function (el) {
+      el.onchange = function () {
+        var c = findCast(el.dataset.cvoice), v = D.findVoice(this.value);
+        c.voiceURI = this.value; c.voiceName = v ? v.name : '';
+        save(); C.toast(v ? ('الصوت: ' + v.name) : 'أفضل مطابقة تلقائي');
+      };
+    });
+    C.$$('[data-crate]').forEach(function (el) { el.onchange = function () { findCast(el.dataset.crate).rate = Number(this.value) || 1; save(); replan(); }; });
     C.$$('[data-cpitch]').forEach(function (el) { el.onchange = function () { findCast(el.dataset.cpitch).pitch = Number(this.value) || 1; save(); }; });
+    C.$$('[data-cvol]').forEach(function (el) {
+      el.oninput = function () { findCast(el.dataset.cvol).volume = Number(this.value) / 100; save(); };
+    });
+    C.$$('[data-cpause]').forEach(function (el) { el.onchange = function () { findCast(el.dataset.cpause).pause = Math.max(0, Number(this.value) || 0); save(); replan(); }; });
     C.$$('[data-cplay]').forEach(function (el) { el.onclick = function () { preview(findCast(el.dataset.cplay)); }; });
     C.$$('[data-cdel]').forEach(function (el) {
       el.onclick = function () {
@@ -5923,15 +6083,17 @@ window.CinemaDub = (function () {
       };
     });
   }
+
   function findCast(id) { return st().cast.filter(function (c) { return c.id === id; })[0]; }
+  var opts2 = opts;
 
   function preview(c) {
     if (!window.speechSynthesis) { C.toast('المتصفح مش بيدعم النطق'); return; }
-    var vs = D.voicesFor(c.dialect);
-    var v = vs.filter(function (x) { return x.name === c.voiceName; })[0] || vs[0];
-    if (!v) { C.toast('مفيش صوت لهجة ' + D.dialect(c.dialect).name + ' على الجهاز ده'); return; }
+    var v = D.findVoice(c.voiceURI) || D.bestVoice(c.dialect);
+    if (!v) { C.toast('مفيش صوت نطق على الجهاز ده — ارفع WAV لكل سطر'); return; }
     var u = new SpeechSynthesisUtterance('أهلاً بيك، ده اختبار للصوت.');
     u.voice = v; u.lang = v.lang; u.rate = c.rate || 1; u.pitch = c.pitch || 1;
+    u.volume = c.volume == null ? 1 : Math.max(0, Math.min(1, c.volume));
     speechSynthesis.cancel(); speechSynthesis.speak(u);
   }
 
@@ -6006,9 +6168,10 @@ window.CinemaDub = (function () {
     if (!s.lines.length) { s.plan = []; return; }
     var lines = s.lines.map(function (l) {
       var c = findCast(l.speaker) || s.cast[0];
-      return { id: l.id, speaker: l.speaker, text: l.text, trans: l.trans, dialect: c.dialect, audioDur: l.audioDur || 0 };
+      return { id: l.id, speaker: l.speaker, text: l.text, trans: l.trans, dialect: c.dialect,
+        audioDur: l.audioDur || 0, pause: c.pause == null ? s.mix.gap : c.pause };
     });
-    s.plan = D.plan(lines, { gap: 0.25 });
+    s.plan = D.plan(lines, { gap: s.mix.gap });
     save();
     renderPlanOut();
   }
@@ -6035,9 +6198,10 @@ window.CinemaDub = (function () {
     if (!s.lines.length) { C.toast('ضيف أسطر الأول'); return; }
     var lines = s.lines.map(function (l) {
       var c = findCast(l.speaker) || s.cast[0];
-      return { id: l.id, speaker: l.speaker, text: l.text, trans: l.trans, dialect: c.dialect, audioDur: l.audioDur || 0 };
+      return { id: l.id, speaker: l.speaker, text: l.text, trans: l.trans, dialect: c.dialect,
+        audioDur: l.audioDur || 0, pause: c.pause == null ? s.mix.gap : c.pause };
     });
-    s.plan = D.fit(lines, s.duration, { gap: 0.25 });
+    s.plan = D.fit(lines, s.duration, { gap: s.mix.gap });
     save(); renderLines();
     C.toast('اتوزّعت على ' + s.duration + 'ث');
   }
@@ -6050,14 +6214,15 @@ window.CinemaDub = (function () {
     if (!plan.length) { replan(); plan = st().plan; }
     var lines = plan.map(function (p) {
       var l = findLine(p.id) || {};
-      return { start: p.start, dur: p.dur, rate: p.rate, audio: l.audio || '' };
+      var c = findCast(l.speaker) || {};
+      return { start: p.start, dur: p.dur, rate: p.rate, audio: l.audio || '', volume: c.volume == null ? 1 : c.volume };
     }).filter(function (l) { return l.audio; });
     if (!lines.length) return Promise.reject(new Error('مفيش ملفات صوت على الأسطر'));
     var dur = Math.max(s.duration, plan[plan.length - 1].start + plan[plan.length - 1].dur) + 0.3;
     return D.mix({
       lines: lines, duration: dur, music: s.mix.music, musicLevel: s.mix.musicLevel,
-      voiceLevel: s.mix.voiceLevel, duck: s.mix.duck
-    });
+      voiceLevel: s.mix.voiceLevel, duck: s.mix.duck, targetPeak: s.mix.targetPeak
+    }).then(function (r) { s.lastStats = r.stats; save(); return r; });
   }
 
   function wire() {
@@ -6115,14 +6280,23 @@ window.CinemaDub = (function () {
     };
     if ((el = $('#d_mlevel'))) el.oninput = function () { s.mix.musicLevel = Number(this.value) / 100; save(); };
     if ((el = $('#d_duck'))) el.onchange = function () { s.mix.duck = this.value === '1'; save(); };
+    if ((el = $('#d_gap'))) el.onchange = function () { s.mix.gap = Math.max(0, Number(this.value) || 0); save(); replan(); };
+    if ((el = $('#d_peak'))) el.onchange = function () { s.mix.targetPeak = Number(this.value) || 0.891; save(); };
     if ((el = $('#d_mix'))) el.onclick = function () {
       var chip = $('#d_mixstate');
       if (chip) chip.textContent = 'بيخلط…';
-      mixNow().then(function (blob) {
-        C.download((s.videoName ? s.videoName.replace(/\.[^.]+$/, '') : 'dub') + '-dub.wav', blob);
+      mixNow().then(function (r) {
+        C.download((s.videoName ? s.videoName.replace(/\.[^.]+$/, '') : 'dub') + '-dub.wav', r.blob);
         if (chip) chip.textContent = 'خلص';
+        var st2 = r.stats || {};
         var out = $('#d_mixout');
-        if (out) out.innerHTML = '<p class="tiny ok">✓ المكس جاهز — WAV واحد بمدة ' + (blob.size ? '' : '') + 'الفيديو، الأصوات موضوعة على توقيتها والموسيقى بتوطى تحت الكلام. لو المتصفح منع التنزيل التلقائي، اضغط تاني.</p>';
+        if (out) out.innerHTML = '<p class="tiny ok">✓ المكس جاهز (WAV واحد بمدة الفيديو، الأصوات على توقيتها والموسيقى بتوطى تحت الكلام).</p>' +
+          '<table style="margin-top:8px"><thead><tr><th></th><th>قبل التطبيع</th><th>بعد التطبيع + الليمتر</th></tr></thead><tbody>' +
+          '<tr><td>أعلى قمة</td><td class="ltr">' + (st2.peakBeforeDb) + ' dBFS</td><td class="ltr">' + (st2.peakAfterDb) + ' dBFS</td></tr>' +
+          '<tr><td>المتوسط (RMS)</td><td class="ltr">' + (st2.rmsBeforeDb) + ' dBFS</td><td class="ltr">' + (st2.rmsAfterDb) + ' dBFS</td></tr>' +
+          '<tr><td>عيّنات بتقص (clipping)</td><td class="ltr">' + (st2.clippedBefore) + '</td><td class="ltr">' + (st2.clippedAfter) + '</td></tr>' +
+          '<tr><td>الكسب المطبَّق</td><td colspan="2" class="ltr">' + (st2.gainDb) + ' dB (الهدف ' + (st2.targetDb) + ' dBFS)</td></tr>' +
+          '</tbody></table>';
       }).catch(function (e) {
         if (chip) chip.textContent = 'محتاج صوت';
         C.toast(e.message || 'المكس محتاج ملفات صوت على الأسطر');
