@@ -5918,6 +5918,8 @@ window.CinemaDub = (function () {
   'use strict';
   var C = window.CINEMA, D = window.CinemaDub;
   var $ = C.$, esc = C.esc, mmss = C.mmss;
+  // Preview-only voice source. Deliberately NOT saved: every new project starts on the device voice.
+  var voiceSource = 'device';
 
   function st() {
     if (!C.S.dub) {
@@ -6001,6 +6003,15 @@ window.CinemaDub = (function () {
         '<div id="d_planout" style="margin-top:12px"></div></div>' +
       '<div class="card"><div class="row between"><h3>٣) المكس والتصدير</h3><span class="chip tiny" id="d_mixstate">جاهز</span></div>' +
         '<div class="grid g3" style="margin-top:10px">' +
+          '<div><label class="f">مصدر الصوت</label><select id="d_src">' +
+            opts([['device', 'صوت الجهاز (الافتراضي)'], ['local-piper', 'Piper محلي — معاينة تجريبية']], voiceSource) +
+          '</select><p class="tiny dim" style="margin-top:4px">صوت الجهاز هو الافتراضي في أي مشروع جديد.</p></div>' +
+        '</div>' +
+        (voiceSource === 'local-piper' ? '<div class="card warnbox" style="margin:8px 0;padding:10px 12px">' +
+          '<b class="tiny">صوت تجريبي محلي — مش متحقق للاستخدام التجاري.</b>' +
+          '<div class="tiny" style="margin-top:4px">موديل Piper العربي (ar_JO-kareem) مستودع الداتاسيت اللي اتدرب عليه مالوش ملف رخصة، ورخصة Piper نفسها (MIT) بتغطي المحرك مش الصوت. ' +
+          'فالصوت ده للمعاينة بس، ومش بيعدّي كصوت نهائي لفيلم هينشر. الصوت النهائي: صوت جهاز مرخّص من نظامك، أو مزوّد TTS زي Azure.</div></div>' : '') +
+        '<div class="grid g3" style="margin-top:10px">' +
           '<div><label class="f">موسيقى خلفية</label><label class="btn sm ghost" style="cursor:pointer">ارفع موسيقى<input type="file" accept="audio/*" id="d_music" style="display:none"></label>' +
             '<p class="tiny dim" id="d_mname">' + (s.mix.musicName ? esc(s.mix.musicName) : 'مفيش موسيقى') + '</p></div>' +
           '<div><label class="f">مستوى الموسيقى (' + Math.round(s.mix.musicLevel * 100) + '%)</label>' +
@@ -6011,7 +6022,7 @@ window.CinemaDub = (function () {
             opts([['0.891', '−1 dBFS (موصى)'], ['0.794', '−2 dBFS'], ['1', 'من غير ليمتر']], String(s.mix.targetPeak)) + '</select></div>' +
         '</div>' +
         '<div class="row" style="margin-top:12px;gap:6px;flex-wrap:wrap">' +
-          '<button class="btn primary" id="d_mix">اخلط ونزّل WAV</button>' +
+          '<button class="btn primary" id="d_mix">' + (voiceSource === 'local-piper' ? 'اخلط ونزّل WAV (معاينة)' : 'اخلط ونزّل WAV') + '</button>' +
           '<button class="btn ghost" id="d_srt">نزّل SRT</button>' +
           '<button class="btn ghost" id="d_manifest">نزّل خطة الدبلجة JSON</button>' +
           '<button class="btn ghost" id="d_cmd">أمر FFmpeg للدمج</button>' +
@@ -6115,7 +6126,8 @@ window.CinemaDub = (function () {
           '<td><label class="btn sm ghost" style="cursor:pointer">' + (l.audio ? '✓ ' + esc((l.audioName || 'صوت').slice(0, 12)) : 'ارفع WAV') +
             '<input type="file" accept="audio/*" data-lfile="' + l.id + '" style="display:none"></label>' +
             '<div class="tiny dim">' + (l.audioDur ? l.audioDur.toFixed(2) + 'ث' : '—') + '</div></td>' +
-          '<td class="tiny">' + (s.plan[i] ? s.plan[i].start.toFixed(2) + '–' + (s.plan[i].start + s.plan[i].dur).toFixed(2) : '—') + '</td>' +
+          '<td class="tiny">' + (s.plan[i] ? s.plan[i].start.toFixed(2) + '–' + (s.plan[i].start + s.plan[i].dur).toFixed(2) : '—') +
+            (voiceSource === 'local-piper' && l.audio ? '<div class="tiny warn">Piper محلي — تجريبي</div>' : '') + '</td>' +
           '<td><button class="btn sm ghost" data-lplay="' + l.id + '">معاينة</button>' +
             '<button class="btn sm ghost" data-ldel="' + l.id + '">✕</button></td></tr>';
       }).join('') + '</tbody></table>';
@@ -6280,17 +6292,25 @@ window.CinemaDub = (function () {
     };
     if ((el = $('#d_mlevel'))) el.oninput = function () { s.mix.musicLevel = Number(this.value) / 100; save(); };
     if ((el = $('#d_duck'))) el.onchange = function () { s.mix.duck = this.value === '1'; save(); };
+    if ((el = $('#d_src'))) el.onchange = function () {
+      voiceSource = this.value;
+      C.toast(this.value === 'local-piper' ? 'معاينة محلية — مش متحقق للاستخدام التجاري' : 'الصوت الافتراضي: صوت الجهاز');
+      C.render();
+    };
     if ((el = $('#d_gap'))) el.onchange = function () { s.mix.gap = Math.max(0, Number(this.value) || 0); save(); replan(); };
     if ((el = $('#d_peak'))) el.onchange = function () { s.mix.targetPeak = Number(this.value) || 0.891; save(); };
     if ((el = $('#d_mix'))) el.onclick = function () {
       var chip = $('#d_mixstate');
       if (chip) chip.textContent = 'بيخلط…';
       mixNow().then(function (r) {
-        C.download((s.videoName ? s.videoName.replace(/\.[^.]+$/, '') : 'dub') + '-dub.wav', r.blob);
+        var baseName = (s.videoName ? s.videoName.replace(/\.[^.]+$/, '') : 'dub');
+        var preview = voiceSource === 'local-piper';
+        C.download(baseName + (preview ? '-dub-PREVIEW.wav' : '-dub.wav'), r.blob);
         if (chip) chip.textContent = 'خلص';
         var st2 = r.stats || {};
         var out = $('#d_mixout');
         if (out) out.innerHTML = '<p class="tiny ok">✓ المكس جاهز (WAV واحد بمدة الفيديو، الأصوات على توقيتها والموسيقى بتوطى تحت الكلام).</p>' +
+          (preview ? '<p class="tiny warn">⚠︎ ده ملف معاينة (PREVIEW-): الصوت من Piper محلي وغير متحقق للاستخدام التجاري — متستخدمهوش كصوت نهائي لفيلم هينشر.</p>' : '') +
           '<table style="margin-top:8px"><thead><tr><th></th><th>قبل التطبيع</th><th>بعد التطبيع + الليمتر</th></tr></thead><tbody>' +
           '<tr><td>أعلى قمة</td><td class="ltr">' + (st2.peakBeforeDb) + ' dBFS</td><td class="ltr">' + (st2.peakAfterDb) + ' dBFS</td></tr>' +
           '<tr><td>المتوسط (RMS)</td><td class="ltr">' + (st2.rmsBeforeDb) + ' dBFS</td><td class="ltr">' + (st2.rmsAfterDb) + ' dBFS</td></tr>' +
@@ -6310,10 +6330,15 @@ window.CinemaDub = (function () {
     };
     if ((el = $('#d_manifest'))) el.onclick = function () {
       var m = D.manifest({ name: s.videoName, dub: { duration: s.duration } }, st().plan, st().cast);
+      m.voiceSource = voiceSource;
+      m.previewOnly = voiceSource === 'local-piper';
+      if (m.previewOnly) m.licenseWarning = 'صوت تجريبي محلي (Piper ar_JO-kareem) — رخصة الموديل/الداتاسيت غير منشورة، مش متحقق للاستخدام التجاري.';
       C.download((s.videoName || 'dub') + '-plan.json', new Blob([JSON.stringify(m, null, 2)], { type: 'application/json' }));
     };
     if ((el = $('#d_cmd'))) el.onclick = function () {
-      var cmd = D.ffmpegCommand(s.videoName, (s.videoName || 'dub').replace(/\.[^.]+$/, '') + '-dub.wav', (s.videoName || 'dub').replace(/\.[^.]+$/, '') + '.srt', 'dubbed.mp4');
+      var pv = voiceSource === 'local-piper';
+      var cmd = (pv ? '# معاينة فقط — الصوت من Piper محلي وغير متحقق للاستخدام التجاري\n' : '') +
+        D.ffmpegCommand(s.videoName, (s.videoName || 'dub').replace(/\.[^.]+$/, '') + (pv ? '-dub-PREVIEW.wav' : '-dub.wav'), (s.videoName || 'dub').replace(/\.[^.]+$/, '') + '.srt', 'dubbed.mp4');
       C.modal('<h3>أمر FFmpeg</h3><p class="muted tiny" style="margin-top:6px">نزّل الـWAV والـSRT في نفس المجلد، وبعدين شغّل الأمر ده على جهازك.</p>' +
         '<pre class="code" style="margin-top:10px;white-space:pre-wrap">' + esc(cmd) + '</pre>' +
         '<div class="row" style="margin-top:12px"><button class="btn primary" id="cp">انسخ</button><button class="btn ghost" id="cc">قفل</button></div>',
