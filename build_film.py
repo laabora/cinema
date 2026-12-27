@@ -173,6 +173,8 @@ def main():
     FONT = m.get("font", "Noto Kufi Arabic")
     MAXCHARS = int(m.get("caption_chars", 42))
     WORK = os.path.join(base, m.get("work_dir", "work"))
+    CLIP_CRF = str(m.get("clip_crf", 18))
+    CLIP_PRESET = m.get("clip_preset", "veryfast")
     OUT = os.path.join(base, m.get("out", "out/film.mp4"))
     os.makedirs(WORK, exist_ok=True)
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
@@ -221,7 +223,7 @@ def main():
         else:
             run(["ffmpeg", "-y", "-loop", "1", "-framerate", str(FPS), "-t", "%.3f" % durations[i],
                  "-i", s["image"], "-vf", vf, "-frames:v", str(frames), "-an",
-                 "-c:v", "libx264", "-crf", "15", "-preset", "ultrafast",
+                 "-c:v", "libx264", "-crf", CLIP_CRF, "-preset", CLIP_PRESET,
                  "-pix_fmt", "yuv420p", out])
             print("clip %02d ok  %.2fs  %s" % (i + 1, durations[i], s.get("motion", "zoom-in")))
         clips.append(out)

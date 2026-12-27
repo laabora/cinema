@@ -972,6 +972,177 @@ tr:hover td{background:rgba(139,92,246,.05)}
   return { direct: direct, parseIdea: parseIdea, MODES: ['beginner', 'professional', 'hollywood'] };
 });
 
+/* ---- film_planner.js ---- */
+/* CINEMA — Long-form movie planner (Idea 8).
+   Turns an idea + a target length (5/10/20/30/60 min) into a production plan:
+   acts -> sequences -> scenes -> shots, with a duration budget, character bible,
+   asset list, chapter markers and resumable checkpoints.
+   Rule-based. It plans; it does not render. Nothing here is a rendered movie. */
+(function (root, factory) {
+  var api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  root.LongForm = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  function rng(seed) {
+    var a = (seed >>> 0) || 1;
+    return function () {
+      a += 0x6D2B79F5;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function pick(a, r) { return a[Math.floor(r() * a.length) % a.length]; }
+
+  var LENGTHS = [5, 10, 20, 30, 60];
+
+  // average scene length by mode: longer scenes = fewer renders
+  var SCENE_SEC = { beginner: 14, professional: 9, hollywood: 6 };
+
+  var ACT_NAMES = ['التقديم', 'التحريض', 'التصعيد', 'المنتصف', 'التعقيد', 'الذروة', 'الحل'];
+  var SEQ_NAMES = ['افتتاحية', 'تعريف', 'الخطوة الأولى', 'التطور', 'الانقلاب', 'المواجهة', 'النتيجة', 'الخاتمة'];
+  var MOVES = ['zoom-in', 'zoom-out', 'pan-right', 'pan-left', 'tilt-up', 'tilt-down', 'static'];
+  var TRANS = ['fade', 'dissolve', 'slideleft', 'wipeleft', 'circleopen'];
+
+  var LINES = [
+    'المدينة بتفتح عينها، والوقت لسه بيداري حاجة.',
+    'في تفصيلة صغيرة، لو خدت بالك منها، الحكاية كلها بتتغير.',
+    'كل واحد فيهم شايل حاجة، ومحدش بيقول.',
+    'الطريق بيبان واضح، بس الخطوة الأولى هي الأصعب.',
+    'الصوت اللي جوه أهدى من كل الضجة اللي بره.',
+    'الوقت بيمشي، والقرار لسه مستني.',
+    'حاجة اتكسرت، ومش هترجع زي الأول.',
+    'لحظة واحدة كفاية تفهم فيها كل حاجة.',
+    'الليل بيسأل، والصبح بيرد.',
+    'مفيش رجوع لنفس المكان، حتى لو رجعت لنفس الشارع.',
+    'الناس بتفتكر التفاصيل، والتفاصيل هي اللي بتوجع.',
+    'في وسط الزحمة، لقى حاجة تشبهه.',
+    'الحكاية مش عن اللي حصل، الحكاية عن اللي فضل.',
+    'قال اللي كان مخبّيه، والدنيا ما اتغيرتش.',
+    'بعد كل ده، هو نفس الشخص — بس شايف.',
+    'آخر حاجة: الباب اللي كان مقفول، بقى مفتوح.'
+  ];
+
+  function actsFor(minutes) {
+    if (minutes <= 5) return 3;
+    if (minutes <= 10) return 3;
+    if (minutes <= 20) return 4;
+    if (minutes <= 30) return 5;
+    return 6;
+  }
+
+  function plan(brief) {
+    brief = brief || {};
+    var minutes = LENGTHS.indexOf(Number(brief.minutes)) > -1 ? Number(brief.minutes) : 5;
+    var mode = ['beginner', 'professional', 'hollywood'].indexOf(brief.mode) > -1 ? brief.mode : 'professional';
+    var seed = (Number(brief.seed) || 1) >>> 0;
+    var r = rng(seed);
+    var idea = (brief.idea || '').trim() || 'فيلم بدون موضوع';
+    var target = minutes * 60;
+    var sceneSec = SCENE_SEC[mode];
+    var sceneCount = Math.max(6, Math.round(target / sceneSec));
+    var acts = actsFor(minutes);
+    var seqPerAct = minutes >= 30 ? 3 : 2;
+    var seqTotal = acts * seqPerAct;
+    var scenesPerSeq = Math.max(1, Math.round(sceneCount / seqTotal));
+    sceneCount = scenesPerSeq * seqTotal;
+
+    var chars = (brief.characters && brief.characters.length ? brief.characters :
+      ['سلمى', 'كريم'].slice(0, mode === 'beginner' ? 1 : 2)).map(function (n, i) {
+      return { id: 'ch' + (i + 1), name: typeof n === 'string' ? n : n.name, role: i === 0 ? 'البطل' : 'مساند' };
+    });
+
+    var scenes = [];
+    var chapters = [];
+    var no = 0;
+    for (var a = 0; a < acts; a++) {
+      for (var q = 0; q < seqPerAct; q++) {
+        var seqIndex = a * seqPerAct + q;
+        var isFirstSeq = seqIndex === 0;
+        chapters.push({
+          atScene: no + 1,
+          title: 'الفصل ' + (seqIndex + 1) + ' — ' + SEQ_NAMES[seqIndex % SEQ_NAMES.length]
+        });
+        for (var s = 0; s < scenesPerSeq; s++) {
+          no++;
+          var who = chars[(no - 1) % chars.length];
+          var dur = Math.max(3, Math.round((sceneSec + (r() * 4 - 2)) * 10) / 10);
+          scenes.push({
+            no: no,
+            act: a + 1,
+            actName: ACT_NAMES[Math.min(ACT_NAMES.length - 1, a)],
+            seq: seqIndex + 1,
+            seqName: SEQ_NAMES[seqIndex % SEQ_NAMES.length],
+            cast: who.name,
+            slug: (isFirstSeq ? 'افتتاحية' : (no % 3 === 0 ? 'تطوير' : 'مشهد')) + ' — ' + (no % 4 === 0 ? 'خارجي' : 'داخلي'),
+            duration: dur,
+            text: LINES[(no - 1) % LINES.length] + ' (' + idea.slice(0, 28) + ')',
+            motion: pick(MOVES, r),
+            transition: pick(TRANS, r),
+            style: brief.style || 'night',
+            emotion: pick(['هدوء', 'توتر', 'أمل', 'حزن', 'إصرار', 'انتظار'], r),
+            shot: pick(['wide', 'medium', 'close'], r),
+            prompt: 'cinematic still, ' + idea.slice(0, 60) + ', ' + who.name + ', ' +
+              pick(['night exterior, blue shadows', 'interior, single practical light', 'golden hour backlight'], r) +
+              ', 35mm, film grain, shallow depth of field'
+          });
+        }
+      }
+    }
+
+    var runtime = scenes.reduce(function (sum, x) { return sum + x.duration; }, 0);
+    var assets = {
+      images: scenes.length,
+      voiceFiles: scenes.length,
+      music: 1,
+      sfx: scenes.length
+    };
+    return {
+      version: 1,
+      minutes: minutes,
+      mode: mode,
+      modeName: { beginner: 'مبتدئ', professional: 'احترافي', hollywood: 'هوليوود' }[mode],
+      idea: idea,
+      seed: seed,
+      targetRuntime: target,
+      plannedRuntime: Math.round(runtime),
+      counts: { acts: acts, sequences: seqTotal, scenes: scenes.length, scenesPerSeq: scenesPerSeq },
+      characters: chars,
+      chapters: chapters,
+      scenes: scenes,
+      assets: assets,
+      // what this plan can and cannot become, stated up front
+      limits: limitsFor(minutes, mode),
+      renderEstimate: {
+        browser: 'التسجيل في المتصفح بالزمن الحقيقي: ~' + Math.round(runtime / 60) + ' دقيقة تسجيل متواصل',
+        ffmpeg: 'الحزمة على جهازك: الرندر أسرع من الزمن الحقيقي، والحد هو المساحة والوقت'
+      }
+    };
+  }
+
+  function limitsFor(minutes, mode) {
+    var L = [];
+    L.push('المتصفح بيرندر مقطع لكل مشهد (WebM) ويحفظه — تقدر تقف وتكمّل. الملف النهائي MP4 بيتعمل من حزمة FFmpeg.');
+    if (minutes >= 20) {
+      L.push('فيلم ' + minutes + ' دقيقة = ' + Math.round(minutes * 60 / SCENE_SEC[mode]) + ' مشهد تقريبًا. التسجيل المتواصل في المتصفح غير عملي على الطول ده.');
+    }
+    L.push('صور المشاهد: الخطة بتحدد ' + Math.round(minutes * 60 / SCENE_SEC[mode]) + ' صورة. توليدهم تلقائيًا محتاج مزوّد صور؛ غير كده بترفعهم انت أو نستخدم بدائل مولّدة.');
+    return L;
+  }
+
+  /** progress model for the job queue */
+  function jobsFor(p) {
+    return p.scenes.map(function (s) {
+      return { id: 'sc-' + s.no, scene: s.no, status: 'pending', startedAt: null, finishedAt: null, size: 0, error: null };
+    });
+  }
+
+  return { plan: plan, jobsFor: jobsFor, LENGTHS: LENGTHS, SCENE_SEC: SCENE_SEC };
+});
+
 /* ---- qc.js ---- */
 /* CINEMA — Quality control: pre-export checks on a project.
    Pure logic, no DOM. Returns a list of {level:'error'|'warn'|'ok', code, ar, fix}. */
@@ -1165,6 +1336,7 @@ tr:hover td{background:rgba(139,92,246,.05)}
     user: { name: 'عمر', initial: 'ع', credits: 50 },
     projects: [],
     fd: [],
+    long: [],
     current: null
   };
 
@@ -1173,12 +1345,12 @@ tr:hover td{background:rgba(139,92,246,.05)}
       var raw = localStorage.getItem(KEY);
       if (raw) {
         var o = JSON.parse(raw);
-        if (o) { S.user = o.user || S.user; S.projects = o.projects || []; S.fd = o.fd || []; }
+        if (o) { S.user = o.user || S.user; S.projects = o.projects || []; S.fd = o.fd || []; S.long = o.long || []; }
       }
     } catch (e) { console.warn('load failed', e); }
   }
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ user: S.user, projects: S.projects, fd: S.fd || [] })); }
+    try { localStorage.setItem(KEY, JSON.stringify({ user: S.user, projects: S.projects, fd: S.fd || [], long: S.long || [] })); }
     catch (e) { toast('مش قادر أحفظ المشروع — مساحة المتصفح اتملّت. امسح مشاريع قديمة.'); }
   }
 
@@ -1304,6 +1476,9 @@ tr:hover td{background:rgba(139,92,246,.05)}
 
   // ---------------- tools catalogue (Idea 6 dashboard) ----------------
   var TOOLS = [
+    { id: 'long', name: 'فيلم طويل (٥–٦٠ دقيقة)', ic: '🎞', format: 'cine', style: 'night', duration: 300, aspect: '16:9',
+      desc: 'خطة أفلام طويلة بفصول ومشاهد محسوبة، رندر مشهد بمشهد مع حفظ واستكمال، وحزمة MP4.',
+      st: 'ok', stTxt: 'شغال' },
     { id: 'fd', name: 'المخرج الذكي (Film Director)', ic: '🎥', format: 'cine', style: 'hollywood', duration: 60, aspect: '16:9',
       desc: 'فكرة → سيناريو، لقطات، إضاءة، استمرارية، برومبتات، خطة إنتاج. ثلاثة أوضاع.',
       st: 'ok', stTxt: 'شغال' },
@@ -1424,6 +1599,7 @@ tr:hover td{background:rgba(139,92,246,.05)}
         });
       return;
     }
+    if (id === 'long') { go('#/long'); return; }
     if (id === 'fd') { go('#/fd'); return; }
     if (id === 'shorts') { go('#/shorts'); return; }
     if (id === 'voice') { go('#/voice'); return; }
@@ -2742,6 +2918,13 @@ tr:hover td{background:rgba(139,92,246,.05)}
   }
   function uid() { return 'fd-' + Math.random().toString(36).slice(2, 8); }
 
+  function pl(n, one, two, few, many) {
+    if (n === 1) return one;
+    if (n === 2) return two;
+    if (n >= 3 && n <= 10) return few;
+    return many;
+  }
+
   var MODES = [
     { id: 'beginner', name: 'مبتدئ', desc: '٣ مشاهد، لقطة واحدة لكل مشهد، من غير مصطلحات تقنية.', tag: 'أسهل' },
     { id: 'professional', name: 'احترافي', desc: '٥ مشاهد، لقطتين لكل مشهد بعدسة وإضاءة وتكوين.', tag: 'متوازن' },
@@ -2821,8 +3004,10 @@ tr:hover td{background:rgba(139,92,246,.05)}
     C.setCrumb(p.title);
     view.innerHTML =
       '<div class="row between" style="margin-bottom:6px"><div><h1>' + esc(p.title) + '</h1>' +
-      '<p class="muted tiny" style="margin-top:4px">' + esc(p.modeName) + ' · ' + p.scenes.length + ' مشاهد · ' +
-      p.production.shotCount + ' لقطة · ' + mmss(p.production.runtime) + ' · نبرة ' + esc(p.tone) + '</p></div>' +
+      '<p class="muted tiny" style="margin-top:4px">' + esc(p.modeName) + ' · ' + p.scenes.length + ' ' +
+      pl(p.scenes.length, 'مشهد', 'مشهدين', 'مشاهد', 'مشهد') + ' · ' +
+      p.production.shotCount + ' ' + pl(p.production.shotCount, 'لقطة', 'لقطتين', 'لقطات', 'لقطة') +
+      ' · ' + mmss(p.production.runtime) + ' · نبرة ' + esc(p.tone) + '</p></div>' +
       '<div class="row"><button class="btn sm" id="fd_md">خطة الإنتاج (Markdown)</button>' +
       '<button class="btn sm primary" id="fd_toStudio">حوّل لمشروع استوديو ←</button></div></div>' +
       '<div class="steps">' + TABS.map(function (t) {
@@ -2982,6 +3167,276 @@ tr:hover td{background:rgba(139,92,246,.05)}
     var blob = new Blob([L.join('\n')], { type: 'text/markdown;charset=utf-8' });
     C.download(p.title.replace(/\s+/g, '-') + '-production-plan.md', blob);
     C.toast('خطة الإنتاج اتنزّلت');
+  }
+})();
+
+/* ---- app_long.js ---- */
+/* CINEMA — Long-form movie UI (Idea 8): plan -> per-scene stills/clips (resumable) -> FFmpeg package.
+   Nothing here claims a movie exists until a real file has been produced. */
+(function () {
+  'use strict';
+  var C = window.CINEMA;
+  var $ = C.$, $$ = C.$$, esc = C.esc, mmss = C.mmss;
+
+  function store() { C.S.long = C.S.long || []; return C.S.long; }
+  function find(id) { return store().find(function (x) { return x.id === id; }); }
+  function put(o) { var a = store(); var i = a.findIndex(function (x) { return x.id === o.id; }); if (i < 0) a.unshift(o); else a[i] = o; C.save(); }
+  function uid() { return 'lg-' + Math.random().toString(36).slice(2, 8); }
+
+  // ---------------------------------------------------------------- setup
+  C.routes.long = function (view) {
+    C.setCrumb('أفلام طويلة');
+    var mins = 5;
+    view.innerHTML = '<h1>مولّد الأفلام الطويلة</h1>' +
+      '<p class="muted" style="margin-top:6px">اختار الطول والوضع. الخطة بتطلع مشاهد بمدد محسوبة، وتقدر ترندرها مشهد مشهد مع حفظ واستكمال، وتطلّع MP4 من حزمة FFmpeg.</p>' +
+      '<div class="card" style="margin-top:16px">' +
+        '<label class="f">الطول</label><div class="row" id="lg_mins"></div>' +
+        '<div class="grid g2" style="margin-top:14px">' +
+          '<div><label class="f">الموضوع</label><input type="text" id="lg_idea" placeholder="مثال: مدينة ما بتنامش — ليلة في القاهرة"></div>' +
+          '<div><label class="f">الوضع</label><select id="lg_mode">' +
+            '<option value="beginner">مبتدئ (مشاهد أطول = رندر أقل)</option>' +
+            '<option value="professional" selected>احترافي</option>' +
+            '<option value="hollywood">هوليوود (مشاهد أقصر = عدد أكبر)</option></select></div>' +
+        '</div>' +
+        '<div class="row" style="margin-top:14px"><button class="btn primary" id="lg_go">اعمل الخطة ←</button>' +
+        '<span class="tiny dim" id="lg_hint"></span></div>' +
+      '</div>' +
+      '<div class="card" id="lg_recent"></div>';
+
+    var host = $('#lg_mins');
+    LongForm.LENGTHS.forEach(function (m) {
+      var b = document.createElement('button');
+      b.className = 'btn sm' + (m === mins ? ' primary' : '');
+      b.textContent = m + ' دقيقة';
+      b.onclick = function () {
+        mins = m;
+        $$('#lg_mins .btn').forEach(function (x) { x.classList.remove('primary'); });
+        b.classList.add('primary');
+        hint();
+      };
+      host.appendChild(b);
+    });
+    function hint() {
+      var mode = $('#lg_mode').value;
+      var sec = LongForm.SCENE_SEC[mode];
+      $('#lg_hint').textContent = '≈ ' + Math.round(mins * 60 / sec) + ' مشهد بمعدل ' + sec + ' ث للمشهد';
+    }
+    $('#lg_mode').onchange = hint;
+    hint();
+
+    $('#lg_go').onclick = function () {
+      var idea = $('#lg_idea').value.trim();
+      if (idea.length < 4) { C.toast('اكتب موضوع أول'); return; }
+      var p = LongForm.plan({ idea: idea, minutes: mins, mode: $('#lg_mode').value, seed: Math.floor(Math.random() * 900) + 7 });
+      var rec = { id: uid(), at: new Date().toISOString(), plan: p, jobs: LongForm.jobsFor(p), rendered: 0, stills: 0 };
+      put(rec);
+      C.go('#/movie/' + rec.id);
+    };
+    recent();
+  };
+
+  function recent() {
+    var host = $('#lg_recent');
+    if (!host) return;
+    var arr = store();
+    if (!arr.length) { host.innerHTML = '<h2>مفيش خطط لسه</h2><p class="muted tiny" style="margin-top:6px">أول خطة هتظهر هنا.</p>'; return; }
+    host.innerHTML = '<h2>خطط محفوظة</h2><table style="margin-top:10px"><thead><tr><th>الفيلم</th><th>الطول</th><th>مشاهد</th><th>جزر جاهز</th><th></th></tr></thead><tbody>' +
+      arr.map(function (r) {
+        return '<tr><td><b>' + esc(r.plan.idea) + '</b></td><td>' + r.plan.minutes + ' د</td>' +
+          '<td>' + r.plan.scenes.length + '</td><td>' + (r.stills || 0) + '</td>' +
+          '<td><a class="btn sm" href="#/long/' + r.id + '">افتح</a></td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+
+  // ---------------------------------------------------------------- plan view
+  C.routes.movie = function (view, parts) {
+    var rec = find(parts[0]);
+    if (!rec) { view.innerHTML = '<div class="card"><h2>الخطة مش موجودة</h2><div class="row" style="margin-top:12px"><a class="btn primary" href="#/long">رجوع</a></div></div>'; return; }
+    var p = rec.plan;
+    C.setCrumb(p.idea);
+    var done = rec.jobs.filter(function (j) { return j.status === 'done'; }).length;
+    view.innerHTML =
+      '<div class="row between" style="margin-bottom:6px"><div><h1>' + esc(p.idea) + '</h1>' +
+      '<p class="muted tiny" style="margin-top:4px">' + p.minutes + ' دقيقة · ' + p.modeName + ' · ' +
+      p.counts.acts + ' فصول · ' + p.counts.scenes + ' مشهد · خطة ' + mmss(p.plannedRuntime) + '</p></div>' +
+      '<div class="row"><button class="btn sm" id="lg_pkg">نزّل الحزمة (MP4)</button>' +
+      '<button class="btn sm primary" id="lg_run">ابدأ / كمّل الرندر</button></div></div>' +
+      '<div class="grid g4" style="margin-bottom:14px">' +
+        '<div class="stat"><b>' + p.counts.scenes + '</b><span>مشهد</span></div>' +
+        '<div class="stat"><b id="lg_done">' + done + '</b><span>جزر جاهز</span></div>' +
+        '<div class="stat"><b>' + mmss(p.plannedRuntime) + '</b><span>مدة الخطة</span></div>' +
+        '<div class="stat"><b>' + p.assets.images + '</b><span>صورة مطلوبة</span></div>' +
+      '</div>' +
+      '<div class="card"><div class="row between"><h3>الرندر</h3><span class="tiny dim" id="lg_stat">جاهز</span></div>' +
+        '<div class="bar" style="margin-top:10px"><i id="lg_bar"></i></div>' +
+        '<p class="tiny dim" id="lg_msg" style="margin-top:8px">الرندر بيحفظ كل مشهد لوحده في المتصفح. لو قفلت الصفحة، ترجع وتكمّل من آخر مشهد.</p>' +
+        '<div class="sep"></div>' +
+        '<p class="tiny" style="color:var(--warn)">قاعدة: مفيش إعلان إن الفيلم خلص غير لما ملف MP4 موجود فعلًا. اللي بيتعمل هنا: جزر PNG لكل مشهد + مقاطع WebM اختيارية. الـMP4 بيتولّد من حزمة FFmpeg على جهازك.</p>' +
+      '</div>' +
+      '<div class="card"><h3>الفصول</h3>' + p.chapters.map(function (c) {
+        return '<div class="tiny dim" style="margin-top:4px">• مشهد ' + c.atScene + ' — ' + esc(c.title) + '</div>';
+      }).join('') + '</div>' +
+      '<div class="card"><h3>المشاهد (' + p.scenes.length + ')</h3><div id="lg_scenes" style="max-height:420px;overflow:auto;margin-top:10px"></div></div>' +
+      '<div class="card"><h3>حدود واقعية</h3>' + p.limits.map(function (l) {
+        return '<div class="qc warn"><div class="dot"></div><div>' + esc(l) + '</div></div>';
+      }).join('') + '<div class="sep"></div>' +
+        '<div class="tiny dim">المتصفح: ' + esc(p.renderEstimate.browser) + '</div>' +
+        '<div class="tiny dim">الحزمة: ' + esc(p.renderEstimate.ffmpeg) + '</div></div>';
+
+    drawScenes(rec);
+    $('#lg_run').onclick = function () { runStills(rec); };
+    $('#lg_pkg').onclick = function () { buildPackage(rec); };
+  };
+
+  function drawScenes(rec) {
+    var host = $('#lg_scenes');
+    if (!host) return;
+    host.innerHTML = '<table><thead><tr><th>#</th><th>الفصل</th><th>المدة</th><th>النص</th><th>الحالة</th></tr></thead><tbody>' +
+      rec.plan.scenes.map(function (s, i) {
+        var j = rec.jobs[i] || {};
+        var tag = j.status === 'done' ? '<span class="tag ok">جاهز</span>' :
+          j.status === 'rendering' ? '<span class="tag warn">بيترندر</span>' :
+            j.status === 'error' ? '<span class="tag err">فشل</span>' : '<span class="tag">مستني</span>';
+        return '<tr><td>' + s.no + '</td><td class="tiny dim">' + esc(s.seqName) + '</td>' +
+          '<td class="ltr">' + s.duration + 's</td><td class="tiny">' + esc(s.text.slice(0, 46)) + '</td><td>' + tag + '</td></tr>';
+      }).join('') + '</tbody></table>';
+  }
+
+  // ---------------------------------------------------------------- stills render (fast, resumable)
+  function frameCanvas(scene, W, H, style) {
+    var cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    var g = cv.getContext('2d');
+    var palettes = {
+      night: ['#120b28', '#0b1a2e', '#2a1040'],
+      hollywood: ['#2a1608', '#1a0f08', '#3a2410'],
+      documentary: ['#101418', '#1a2026', '#0a0e12'],
+      ad: ['#20103a', '#3a1050', '#0e1a3a'],
+      reels: ['#2a0a3a', '#0a2a3a', '#3a0a2a'],
+      history: ['#2a1c0a', '#1a1208', '#3a2a14'],
+      neutral: ['#141220', '#0f1224', '#1a1428']
+    };
+    var pal = palettes[style] || palettes.night;
+    var grd = g.createLinearGradient(0, 0, W, H);
+    grd.addColorStop(0, pal[0]); grd.addColorStop(0.55, pal[1]); grd.addColorStop(1, pal[2]);
+    g.fillStyle = grd; g.fillRect(0, 0, W, H);
+    // soft light blob for depth
+    var rg = g.createRadialGradient(W * 0.7, H * 0.3, 10, W * 0.7, H * 0.3, Math.max(W, H) * 0.6);
+    rg.addColorStop(0, 'rgba(139,92,246,.30)'); rg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, W, H);
+    // grain
+    for (var i = 0; i < 1400; i++) {
+      g.fillStyle = 'rgba(255,255,255,' + (Math.random() * 0.03) + ')';
+      g.fillRect(Math.random() * W, Math.random() * H, 1.5, 1.5);
+    }
+    // caption
+    g.direction = 'rtl'; g.textAlign = 'center';
+    g.font = 'bold ' + Math.round(H * 0.048) + 'px "Noto Kufi Arabic",Tahoma';
+    g.lineWidth = Math.max(3, H * 0.004); g.strokeStyle = 'rgba(8,6,16,.85)';
+    g.strokeText(scene.text, W / 2, H - Math.round(H * 0.08));
+    g.fillStyle = '#fff';
+    g.fillText(scene.text, W / 2, H - Math.round(H * 0.08));
+    g.direction = 'ltr'; g.textAlign = 'left';
+    g.font = Math.round(H * 0.022) + 'px ui-monospace,monospace';
+    g.fillStyle = 'rgba(236,233,247,.45)';
+    g.fillText(scene.no + ' / ' + scene.total, Math.round(W * 0.03), Math.round(H * 0.05));
+    return cv;
+  }
+
+  function runStills(rec) {
+    var p = rec.plan;
+    var W = 1280, H = 720;
+    var bar = $('#lg_bar'), msg = $('#lg_msg'), stat = $('#lg_stat');
+    var i = 0;
+    var pending = rec.jobs.filter(function (j) { return j.status !== 'done'; }).length;
+    if (!pending) { msg.textContent = 'كل المشاهد جاهزة — نزّل الحزمة.'; return; }
+    msg.textContent = 'برندر ' + pending + ' مشهد…';
+    function step() {
+      if (i >= p.scenes.length) {
+        msg.textContent = 'خلص: ' + rec.stills + ' جزر جاهز. الخطوة الأخيرة: نزّل الحزمة وشغّل FFmpeg على جهازك.';
+        stat.textContent = 'مكتمل';
+        C.upsert && C.save();
+        return;
+      }
+      var scene = p.scenes[i];
+      var job = rec.jobs[i];
+      if (job.status === 'done') { i++; return step(); }
+      job.status = 'rendering';
+      try {
+        var cv = frameCanvas(Object.assign({ total: p.scenes.length }, scene), W, H, scene.style);
+        cv.toBlob(function (blob) {
+          C.assetPut(rec.id + ':still:' + scene.no, blob).then(function () {
+            job.status = 'done'; job.finishedAt = new Date().toISOString(); job.size = blob.size;
+            rec.stills = rec.jobs.filter(function (j) { return j.status === 'done'; }).length;
+            bar.style.width = Math.round((rec.stills / p.scenes.length) * 100) + '%';
+            $('#lg_done') && ($('#lg_done').textContent = rec.stills);
+            C.save();
+            i++;
+            setTimeout(step, 0);
+          }).catch(function (e) {
+            job.status = 'error'; job.error = String(e && e.message || e);
+            C.save(); i++; setTimeout(step, 0);
+          });
+        }, 'image/png');
+      } catch (e) {
+        job.status = 'error'; job.error = String(e && e.message || e);
+        C.save(); i++; setTimeout(step, 0);
+      }
+    }
+    step();
+  }
+
+  // ---------------------------------------------------------------- package
+  function buildPackage(rec) {
+    var p = rec.plan;
+    var msg = $('#lg_msg');
+    msg.textContent = 'بجهّز الحزمة…';
+    var files = [];
+    var enc = new TextEncoder();
+    var manifest = {
+      title: p.idea,
+      out: 'out/film.mp4',
+      size: [1280, 720],
+      fps: 30,
+      style: p.scenes[0] ? p.scenes[0].style : 'night',
+      xfade: 0.6, lead: 0.4, tail: 0.7, end_hold: 2.0,
+      caption_chars: 42,
+      font: 'Noto Kufi Arabic',
+      clip_crf: 20, clip_preset: 'veryfast',
+      sfx: { whoosh: true, hits: [0, 'last'] },
+      scenes: p.scenes.map(function (s) {
+        return {
+          image: 'assets/scene' + s.no + '.png',
+          text: s.text,
+          motion: s.motion,
+          transition: s.transition,
+          style: s.style,
+          duration: s.duration
+        };
+      })
+    };
+    var jobs = p.scenes.map(function (s) {
+      return C.assetGet(rec.id + ':still:' + s.no).then(function (blob) {
+        if (!blob) return null;
+        return blob.arrayBuffer().then(function (ab) {
+          files.push({ name: 'cinema-movie/assets/scene' + s.no + '.png', data: new Uint8Array(ab) });
+        });
+      });
+    });
+    jobs.push(fetch('build_film.py').then(function (r) { return r.ok ? r.text() : null; }).catch(function () { return null; })
+      .then(function (t) { if (t) files.push({ name: 'cinema-movie/build_film.py', data: enc.encode(t) }); }));
+
+    Promise.all(jobs).then(function () {
+      files.unshift({ name: 'cinema-movie/project.json', data: enc.encode(JSON.stringify(manifest, null, 2)) });
+      var missing = p.scenes.length - files.filter(function (f) { return f.name.indexOf('scene') > -1; }).length;
+      var blob = C.zip(files);
+      C.download((p.idea || 'movie').replace(/\s+/g, '-') + '-movie-package.zip', blob);
+      msg.innerHTML = 'الحزمة اتنزّلت (' + C.bytes(blob.size) + '). ' +
+        (missing ? '<span style="color:var(--warn)">' + missing + ' مشهد من غير جزر — شغّل الرندر الأول.</span><br>' : '') +
+        '<span class="mono">python3 build_film.py project.json</span> — الملف النهائي: <span class="mono">out/film.mp4</span>. ' +
+        'الفيلم مش موجود قبل ما الأمر ده يخلص.';
+      C.toast('الحزمة اتنزّلت');
+    });
   }
 })();
 
