@@ -2436,6 +2436,83 @@ window.CinemaDub = (function () {
     return rows.join('\n');
   }
 
+  // ---------------------------------------------------------------- voice processing (mic takes)
+  // pitch shift by semitones with a granular overlap-add (keeps the length)
+  function pitchShift(buffer, semitones) {
+    if (!semitones || Math.abs(semitones) < 0.01) return buffer;
+    var ratio = Math.pow(2, semitones / 12);
+    var chans = buffer.numberOfChannels, n = buffer.length, sr = buffer.sampleRate;
+    var out = new AudioBuffer({ numberOfChannels: chans, length: n, sampleRate: sr });
+    var grain = 2048, hop = 512;
+    var win = new Float32Array(grain);
+    for (var i = 0; i < grain; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / grain);
+    for (var c = 0; c < chans; c++) {
+      var src = buffer.getChannelData(c), dst = out.getChannelData(c);
+      for (var pos = 0; pos < n; pos += hop) {
+        var read = pos * ratio;
+        for (var k = 0; k < grain; k++) {
+          var r0 = Math.floor(read + k), w = win[k];
+          if (r0 < 0 || r0 >= n - 1) continue;
+          var frac = read + k - r0;
+          var v = src[r0] * (1 - frac) + src[r0 + 1] * frac;
+          dst[pos + k] += v * w;
+        }
+      }
+    }
+    return out;
+  }
+
+  function impulse(ctx, seconds, decay) {
+    var rate = ctx.sampleRate, len = Math.max(1, Math.floor(rate * seconds));
+    var buf = ctx.createBuffer(2, len, rate);
+    for (var c = 0; c < 2; c++) {
+      var d = buf.getChannelData(c);
+      for (var i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+    }
+    return buf;
+  }
+
+  // rate -> formant tilt -> level -> (parallel reverb)
+  function processTake(inputBuffer, opts) {
+    opts = opts || {};
+    var AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    var rate = Math.max(0.5, Math.min(2, Number(opts.rate) || 1));
+    var length = Math.max(1, Math.ceil(inputBuffer.length / rate));
+    var ctx = new AC(1, length, inputBuffer.sampleRate);
+    var src = ctx.createBufferSource();
+    src.buffer = inputBuffer;
+    src.playbackRate.value = rate;
+    var head = src;
+    var formant = Number(opts.formant) || 0;
+    if (formant) {
+      var low = ctx.createBiquadFilter();
+      low.type = 'lowshelf'; low.frequency.value = 700; low.gain.value = -formant / 4;
+      var high = ctx.createBiquadFilter();
+      high.type = 'highshelf'; high.frequency.value = 2600; high.gain.value = formant / 4;
+      head.connect(low); low.connect(high); head = high;
+    }
+    var level = ctx.createGain();
+    level.gain.value = Math.max(0, Math.min(2, opts.level == null ? 1 : Number(opts.level)));
+    head.connect(level);
+    level.connect(ctx.destination);
+    var reverb = Number(opts.reverb) || 0;
+    if (reverb > 0) {
+      var conv = ctx.createConvolver();
+      conv.buffer = impulse(ctx, 0.6 + reverb / 100 * 1.6, 2.2);
+      var wet = ctx.createGain(); wet.gain.value = Math.min(1, reverb / 100) * 0.9;
+      level.connect(conv); conv.connect(wet); wet.connect(ctx.destination);
+    }
+    src.start(0);
+    return ctx.startRendering();
+  }
+
+  // full take pipeline: pitch (JS) then the Web Audio chain
+  function renderTake(inputBuffer, opts) {
+    opts = opts || {};
+    var shifted = pitchShift(inputBuffer, Number(opts.pitch) || 0);
+    return processTake(shifted, opts);
+  }
+
   function encodeWAV(buffer) {
     var numCh = buffer.numberOfChannels, sr = buffer.sampleRate, len = buffer.length;
     var bytes = 44 + len * numCh * 2;
@@ -2632,6 +2709,7 @@ window.CinemaDub = (function () {
     DIALECTS: DIALECTS, dialect: dialect, allVoices: allVoices, voicesFor: voicesFor, estimate: estimate,
     voiceOptions: voiceOptions, bestVoice: bestVoice, fallbackVoice: fallbackVoice, findVoice: findVoice, arabicVoiceCount: arabicVoiceCount, master: master,
     plan: plan, fit: fit, srt: srt, tc: tc, encodeWAV: encodeWAV, mix: mix, manifest: manifest,
+    pitchShift: pitchShift, renderTake: renderTake,
     ffmpegCommand: ffmpegCommand
   };
 })();
@@ -5974,7 +6052,7 @@ window.CinemaDub = (function () {
           { id: 's1', name: 'متحدث ١', dialect: 'eg', voiceName: '', voiceURI: '', rate: 1, pitch: 1, volume: 1, pause: 0.25 },
           { id: 's2', name: 'متحدث ٢', dialect: 'sa', voiceName: '', voiceURI: '', rate: 1, pitch: 1, volume: 1, pause: 0.25 }
         ],
-        lines: [], plan: [], glossary: '', lastStats: null, pool: {},
+        lines: [], plan: [], glossary: '', lastStats: null, pool: {}, takes: {},
         mix: { musicName: '', music: '', musicLevel: 0.3, duck: true, voiceLevel: 1, gap: 0.25, targetPeak: 0.891 },
         subs: { useTranslation: false }
       };
@@ -5986,6 +6064,7 @@ window.CinemaDub = (function () {
       if (c.pause == null) c.pause = 0.25;
     });
     if (!d.pool) d.pool = {};
+    if (!d.takes) d.takes = {};
     (d.lines || []).forEach(function (l) { if (l.trimStart == null) l.trimStart = 0; if (l.trimEnd == null) l.trimEnd = 0; });
     if (d.mix.gap == null) d.mix.gap = 0.25;
     if (d.mix.targetPeak == null) d.mix.targetPeak = 0.891;
@@ -6048,6 +6127,9 @@ window.CinemaDub = (function () {
             '<button class="btn sm ghost" id="d_import">استورد أسطر من مشروع</button></div></div>' +
         '</div>' +
         '<div id="d_planout" style="margin-top:12px"></div></div>' +
+      '<div class="card"><div class="row between"><h3>٢ب) تسجيل من المايك</h3><span class="tiny dim">بلا مفتاح — على جهازك</span></div>' +
+        '<p class="tiny dim" style="margin-top:4px">سجّل بصوتك لكل متحدث، وظبّط السرعة والطبقة والفورمانت والصدى والمستوى، واسمع المعاينة قبل ما تحطّه على الأسطر.</p>' +
+        '<div id="d_takes"></div></div>' +
       '<div class="card"><div class="row between"><h3>٣) المكس والتصدير</h3><span class="chip tiny" id="d_mixstate">جاهز</span></div>' +
         '<div class="grid g3" style="margin-top:10px">' +
           '<div><label class="f">مصدر الصوت</label><select id="d_src">' +
@@ -6148,6 +6230,130 @@ window.CinemaDub = (function () {
   }
 
   function poolFor(speakerId) { return (st().pool && st().pool[speakerId]) || []; }
+  var takeBufs = {};      // decoded AudioBuffer per speaker (in memory only)
+  var recState = {};      // MediaRecorder per speaker
+
+  function takeFor(id) { return (st().takes && st().takes[id]) || null; }
+
+  function renderTakes() {
+    var host = $('#d_takes');
+    if (!host) return;
+    host.innerHTML = st().cast.map(function (c) {
+      var t = takeFor(c.id) || {};
+      var busy = !!recState[c.id];
+      return '<div class="card" style="margin-top:10px;padding:10px 12px" data-take="' + c.id + '">' +
+        '<div class="row between"><b>' + esc(c.name) + '</b>' +
+          '<span class="tiny dim">' + (t.dur ? ('تسجيل ' + t.dur.toFixed(2) + 'ث') : 'مفيش تسجيل') + '</span></div>' +
+        '<div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap">' +
+          '<button class="btn sm ' + (busy ? 'primary' : '') + '" data-rec="' + c.id + '">' + (busy ? '■ وقف التسجيل' : '● سجّل') + '</button>' +
+          '<button class="btn sm ghost" data-tplay="' + c.id + '">معاينة</button>' +
+          '<button class="btn sm ghost" data-tput="' + c.id + '">حط على سطر</button>' +
+          '<span class="tiny dim" data-tmsg="' + c.id + '">' + (t.processed ? 'فيه نسخة معدّلة جاهزة' : '') + '</span>' +
+        '</div>' +
+        '<div class="grid g4" style="margin-top:8px">' +
+          '<div><label class="f">سرعة</label><input type="range" min="70" max="140" value="' + Math.round((t.rate || 1) * 100) + '" data-trate="' + c.id + '"><span class="tiny dim">' + ((t.rate || 1).toFixed(2)) + '×</span></div>' +
+          '<div><label class="f">طبقة</label><input type="range" min="-8" max="8" step="0.5" value="' + (t.pitch || 0) + '" data-tpitch="' + c.id + '"><span class="tiny dim">' + (t.pitch || 0) + ' نصف درجة</span></div>' +
+          '<div><label class="f">فورمانت</label><input type="range" min="-100" max="100" value="' + (t.formant || 0) + '" data-tform="' + c.id + '"><span class="tiny dim">' + (t.formant || 0) + '</span></div>' +
+          '<div><label class="f">صدى</label><input type="range" min="0" max="100" value="' + (t.reverb || 0) + '" data-trev="' + c.id + '"><span class="tiny dim">' + (t.reverb || 0) + '%</span></div>' +
+          '<div><label class="f">مستوى</label><input type="range" min="0" max="150" value="' + Math.round((t.level == null ? 1 : t.level) * 100) + '" data-tlev="' + c.id + '"><span class="tiny dim">' + Math.round((t.level == null ? 1 : t.level) * 100) + '%</span></div>' +
+        '</div></div>';
+    }).join('');
+
+    C.$$('[data-rec]').forEach(function (b) {
+      b.onclick = function () {
+        var id = b.dataset.rec;
+        if (recState[id]) { recState[id].stop(); return; }
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { C.toast('المتصفح مش بيدعم المايك'); return; }
+        navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+          var rec = new MediaRecorder(stream);
+          var chunks = [];
+          rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+          rec.onstop = function () {
+            stream.getTracks().forEach(function (t) { t.stop(); });
+            delete recState[id];
+            var blob = new Blob(chunks, { type: chunks[0] && chunks[0].type || 'audio/webm' });
+            var ac = new (window.AudioContext || window.webkitAudioContext)();
+            blob.arrayBuffer().then(function (ab) {
+              return new Promise(function (res, rej) { ac.decodeAudioData(ab, res, rej); });
+            }).then(function (buf) {
+              takeBufs[id] = buf;
+              var fr = new FileReader();
+              fr.onload = function () {
+                st().takes[id] = Object.assign({}, takeFor(id) || {}, {
+                  raw: fr.result, dur: Math.round(buf.duration * 100) / 100,
+                  rate: 1, pitch: 0, formant: 0, reverb: 0, level: 1, processed: ''
+                });
+                save(); renderTakes();
+                C.toast('اتسجل ' + buf.duration.toFixed(2) + 'ث');
+              };
+              fr.readAsDataURL(blob);
+            }).catch(function () { C.toast('التسجيل مش اتفك — جرب تاني'); });
+          };
+          recState[id] = rec;
+          rec.start();
+          renderTakes();
+          setTimeout(function () { if (recState[id]) recState[id].stop(); }, 60000);
+        }).catch(function (e) { C.toast('المايك مش متاح: ' + String(e && e.name || e)); });
+      };
+    });
+
+    function setKnob(id, key, val) {
+      var t = takeFor(id) || (st().takes[id] = { rate: 1, pitch: 0, formant: 0, reverb: 0, level: 1 });
+      t[key] = val; save();
+    }
+    C.$$('[data-trate]').forEach(function (el) { el.oninput = function () { setKnob(el.dataset.trate, 'rate', Number(this.value) / 100); this.nextElementSibling.textContent = (Number(this.value) / 100).toFixed(2) + '×'; }; });
+    C.$$('[data-tpitch]').forEach(function (el) { el.oninput = function () { setKnob(el.dataset.tpitch, 'pitch', Number(this.value)); this.nextElementSibling.textContent = this.value + ' نصف درجة'; }; });
+    C.$$('[data-tform]').forEach(function (el) { el.oninput = function () { setKnob(el.dataset.tform, 'formant', Number(this.value)); this.nextElementSibling.textContent = this.value; }; });
+    C.$$('[data-trev]').forEach(function (el) { el.oninput = function () { setKnob(el.dataset.trev, 'reverb', Number(this.value)); this.nextElementSibling.textContent = this.value + '%'; }; });
+    C.$$('[data-tlev]').forEach(function (el) { el.oninput = function () { setKnob(el.dataset.tlev, 'level', Number(this.value) / 100); this.nextElementSibling.textContent = this.value + '%'; }; });
+
+    C.$$('[data-tplay]').forEach(function (b) {
+      b.onclick = function () {
+        var id = b.dataset.tplay, t = takeFor(id);
+        if (!takeBufs[id] && t && t.raw) {
+          C.toast('النسخة الأصلية موجودة — اضغط معاينة تاني بعد ثانية');
+          fetch(t.raw).then(function (r) { return r.arrayBuffer(); })
+            .then(function (ab) {
+              var ac = new (window.AudioContext || window.webkitAudioContext)();
+              return new Promise(function (res, rej) { ac.decodeAudioData(ab, res, rej); });
+            }).then(function (buf) { takeBufs[id] = buf; b.click(); });
+          return;
+        }
+        if (!takeBufs[id]) { C.toast('سجّل الأول'); return; }
+        D.renderTake(takeBufs[id], t).then(function (buf) {
+          D.master(buf, { targetPeak: 0.891 });
+          var ac = new (window.AudioContext || window.webkitAudioContext)();
+          var src = ac.createBufferSource(); src.buffer = buf; src.connect(ac.destination); src.start(0);
+          C.toast('معاينة معدّلة: ' + buf.duration.toFixed(2) + 'ث');
+        });
+      };
+    });
+
+    C.$$('[data-tput]').forEach(function (b) {
+      b.onclick = function () {
+        var id = b.dataset.tput, t = takeFor(id);
+        if (!takeBufs[id]) { C.toast('سجّل الأول'); return; }
+        D.renderTake(takeBufs[id], t).then(function (buf) {
+          D.master(buf, { targetPeak: 0.891 });
+          var blob = D.encodeWAV(buf);
+          var fr = new FileReader();
+          fr.onload = function () {
+            var s2 = st();
+            var line = s2.lines.filter(function (l) { return l.speaker === id && !l.audio; })[0] ||
+                       s2.lines.filter(function (l) { return l.speaker === id; })[0];
+            if (!line) { C.toast('مفيش سطر للمتحدث ده — ضيف سطر الأول'); return; }
+            line.audio = fr.result; line.audioName = 'take-' + id + '.wav';
+            line.audioDur = Math.round(buf.duration * 100) / 100;
+            line.trimStart = 0; line.trimEnd = 0;
+            save(); renderLines();
+            C.toast('اتحط على سطر ' + (s2.lines.indexOf(line) + 1));
+          };
+          fr.readAsDataURL(blob);
+        });
+      };
+    });
+  }
+
   function findCast(id) { return st().cast.filter(function (c) { return c.id === id; })[0]; }
   var opts2 = opts;
 
@@ -6485,6 +6691,7 @@ window.CinemaDub = (function () {
   C.routes.dub = function (view) {
     render(view);
     renderCast();
+    renderTakes();
     renderLines();
     if (window.speechSynthesis) {
       speechSynthesis.onvoiceschanged = function () { renderCast(); };
