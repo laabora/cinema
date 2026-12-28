@@ -2714,6 +2714,253 @@ window.CinemaDub = (function () {
   };
 })();
 
+/* ---- score.js ---- */
+/* CINEMA v7 — score studio engine: procedural music beds, ambience, per-scene cues, ducking, mastering.
+   Real synthesis with Web Audio (no samples, no keys). One-shot SFX live in app_tools.js (#/sfx). */
+window.CinemaScore = (function () {
+  'use strict';
+
+  var MOODS = [
+    { id: 'suspense', name: 'تشويق', bpm: 74, root: 220.0, scale: [0, 1, 5, 7, 8], pad: 0.55, arp: 0.30, drums: 'sparse', bright: 0.30 },
+    { id: 'drama', name: 'دراما', bpm: 82, root: 196.0, scale: [0, 2, 3, 5, 7, 10], pad: 0.60, arp: 0.26, drums: 'none', bright: 0.42 },
+    { id: 'action', name: 'أكشن', bpm: 132, root: 110.0, scale: [0, 2, 3, 5, 7, 10], pad: 0.32, arp: 0.42, drums: 'drive', bright: 0.70 },
+    { id: 'epic', name: 'ملحمي', bpm: 96, root: 130.8, scale: [0, 2, 4, 5, 7, 9, 11], pad: 0.68, arp: 0.32, drums: 'big', bright: 0.62 },
+    { id: 'sad', name: 'حزين', bpm: 68, root: 174.6, scale: [0, 2, 3, 5, 7, 8, 10], pad: 0.55, arp: 0.22, drums: 'none', bright: 0.26 },
+    { id: 'calm', name: 'هادئ', bpm: 70, root: 261.6, scale: [0, 2, 4, 7, 9], pad: 0.48, arp: 0.18, drums: 'none', bright: 0.50 }
+  ];
+  var AMBIENCE = [
+    { id: 'rain', name: 'مطر' }, { id: 'wind', name: 'ريح' }, { id: 'city', name: 'همس مدينة' },
+    { id: 'room', name: 'روم تون (غرفة هادية)' }, { id: 'crowd', name: 'زحمة ناس' }, { id: 'night', name: 'ليل وصراصير' }
+  ];
+
+  function mood(id) { return MOODS.filter(function (m) { return m.id === id; })[0] || MOODS[0]; }
+  function semis(root, s) { return root * Math.pow(2, s / 12); }
+
+  function noiseBuffer(ctx, seconds) {
+    var n = Math.max(1, Math.floor(ctx.sampleRate * seconds));
+    var b = ctx.createBuffer(1, n, ctx.sampleRate);
+    var d = b.getChannelData(0);
+    for (var i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    return b;
+  }
+
+  // ---- one mood, scheduled into any context at t0 for dur seconds
+  function scheduleMood(ctx, dest, moodId, t0, dur, opts) {
+    opts = opts || {};
+    var m = mood(moodId);
+    var bpm = opts.bpm || m.bpm;
+    var intensity = opts.intensity == null ? 0.6 : Math.max(0, Math.min(1, opts.intensity));
+    var beat = 60 / bpm, bar = beat * 4;
+    var bus = ctx.createGain();
+    bus.gain.value = 0.9;
+    bus.connect(dest);
+
+    // pad: three detuned voices through a lowpass
+    var padGain = ctx.createGain();
+    padGain.gain.value = 0;
+    var lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 500 + m.bright * 2600;
+    lp.Q.value = 0.6;
+    padGain.connect(lp); lp.connect(bus);
+    var chord = [0, m.scale[2] || 3, m.scale[4] || 7];
+    chord.forEach(function (s, i) {
+      [0, 1, 2].forEach(function (d) {
+        var o = ctx.createOscillator();
+        o.type = i === 0 ? 'sine' : 'triangle';
+        o.frequency.value = semis(m.root / 2, s) * (1 + (d - 1) * 0.0035);
+        o.connect(padGain);
+        o.start(t0); o.stop(t0 + dur + 0.1);
+      });
+    });
+    var pg = padGain.gain;
+    pg.setValueAtTime(0, t0);
+    pg.linearRampToValueAtTime(m.pad * (0.5 + intensity * 0.7), t0 + Math.min(2.5, dur * 0.25));
+    pg.setValueAtTime(m.pad * (0.5 + intensity * 0.7), Math.max(t0 + 0.1, t0 + dur - Math.min(2.5, dur * 0.3)));
+    pg.linearRampToValueAtTime(0, t0 + dur);
+
+    // bass pulse on the root
+    var bass = ctx.createOscillator();
+    bass.type = 'sine';
+    bass.frequency.value = semis(m.root / 2, 0) / 2;
+    var bg = ctx.createGain();
+    bg.gain.value = 0;
+    bass.connect(bg); bg.connect(bus);
+    bass.start(t0); bass.stop(t0 + dur + 0.05);
+    var bpulses = Math.floor(dur / (beat * 2));
+    for (var b = 0; b < bpulses; b++) {
+      var bt = t0 + b * beat * 2;
+      bg.gain.setValueAtTime(0.0001, bt);
+      bg.gain.exponentialRampToValueAtTime(0.30 * (0.4 + intensity), bt + 0.03);
+      bg.gain.exponentialRampToValueAtTime(0.0001, bt + beat * 1.4);
+    }
+
+    // arpeggio on the scale
+    var arpGain = ctx.createGain();
+    arpGain.gain.value = 1;
+    arpGain.connect(bus);
+    var steps = Math.floor(dur / (beat / 2));
+    for (var i = 0; i < steps; i++) {
+      var st = t0 + i * (beat / 2);
+      var deg = m.scale[i % m.scale.length];
+      var o2 = ctx.createOscillator();
+      o2.type = 'triangle';
+      o2.frequency.value = semis(m.root, deg + (i % 8 > 3 ? 12 : 0));
+      var g2 = ctx.createGain();
+      var amp = m.arp * (0.35 + intensity * 0.9) * (i % 4 === 0 ? 1 : 0.6);
+      g2.gain.setValueAtTime(0.0001, st);
+      g2.gain.exponentialRampToValueAtTime(Math.max(0.001, amp), st + 0.012);
+      g2.gain.exponentialRampToValueAtTime(0.0001, st + beat * 0.9);
+      o2.connect(g2); g2.connect(arpGain);
+      o2.start(st); o2.stop(st + beat);
+    }
+
+    // drums
+    function kick(t) {
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(90, t);
+      o.frequency.exponentialRampToValueAtTime(42, t + 0.16);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.75 * (0.5 + intensity), t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.28);
+      o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.3);
+    }
+    function snare(t) {
+      var s = ctx.createBufferSource(); s.buffer = noiseBuffer(ctx, 0.25);
+      var f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1800; f.Q.value = 0.9;
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.32 * (0.5 + intensity), t + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      s.connect(f); f.connect(g); g.connect(bus); s.start(t); s.stop(t + 0.25);
+    }
+    function hat(t) {
+      var s = ctx.createBufferSource(); s.buffer = noiseBuffer(ctx, 0.08);
+      var f = ctx.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 7000;
+      var g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.10 * (0.4 + intensity), t + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.06);
+      s.connect(f); f.connect(g); g.connect(bus); s.start(t); s.stop(t + 0.1);
+    }
+    var bars = Math.floor(dur / bar);
+    for (var bi = 0; bi < bars; bi++) {
+      var bt0 = t0 + bi * bar;
+      if (m.drums === 'drive' || m.drums === 'big') {
+        kick(bt0); kick(bt0 + beat * 2);
+        if (m.drums === 'drive') { snare(bt0 + beat); snare(bt0 + beat * 3); hat(bt0 + beat * 0.5); hat(bt0 + beat * 1.5); hat(bt0 + beat * 2.5); hat(bt0 + beat * 3.5); }
+        if (m.drums === 'big') { snare(bt0 + beat * 2); kick(bt0 + beat * 3.5); }
+      } else if (m.drums === 'sparse') {
+        kick(bt0);
+        if (bi % 2 === 1) snare(bt0 + beat * 2.5);
+      }
+    }
+  }
+
+  // ---- ambience bed
+  function scheduleAmbience(ctx, dest, kind, t0, dur, level) {
+    var g = ctx.createGain();
+    g.gain.value = 0;
+    g.connect(dest);
+    var src = ctx.createBufferSource();
+    src.buffer = noiseBuffer(ctx, Math.max(1, dur + 0.5));
+    src.loop = true;
+    var f1 = ctx.createBiquadFilter(), f2 = ctx.createBiquadFilter();
+    f1.type = 'lowpass'; f2.type = 'highpass';
+    var cfg = {
+      rain: { lp: 6500, hp: 900, lvl: 0.30 },
+      wind: { lp: 900, hp: 120, lvl: 0.34 },
+      city: { lp: 1400, hp: 90, lvl: 0.26 },
+      room: { lp: 700, hp: 60, lvl: 0.16 },
+      crowd: { lp: 2200, hp: 250, lvl: 0.24 },
+      night: { lp: 4200, hp: 2200, lvl: 0.16 }
+    }[kind] || { lp: 3000, hp: 200, lvl: 0.25 };
+    f1.frequency.value = cfg.lp; f2.frequency.value = cfg.hp;
+    src.connect(f2); f2.connect(f1); f1.connect(g);
+    src.start(t0); src.stop(t0 + dur + 0.2);
+    var lv = (level == null ? 1 : level) * cfg.lvl;
+    g.gain.setValueAtTime(0, t0);
+    g.gain.linearRampToValueAtTime(lv, t0 + Math.min(1.2, dur / 3));
+    g.gain.setValueAtTime(lv, Math.max(t0 + 0.1, t0 + dur - 1.0));
+    g.gain.linearRampToValueAtTime(0, t0 + dur);
+    // rain droplets
+    if (kind === 'rain') {
+      var drops = Math.floor(dur * 8);
+      for (var i = 0; i < drops; i++) {
+        var t = t0 + Math.random() * dur;
+        var o = ctx.createOscillator(), dg = ctx.createGain();
+        o.type = 'sine';
+        o.frequency.value = 1800 + Math.random() * 2600;
+        dg.gain.setValueAtTime(0.0001, t);
+        dg.gain.exponentialRampToValueAtTime(0.02 + Math.random() * 0.02, t + 0.004);
+        dg.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
+        o.connect(dg); dg.connect(g); o.start(t); o.stop(t + 0.06);
+      }
+    }
+  }
+
+  function db(x) { return 20 * Math.log10(Math.max(1e-7, x)); }
+
+  // ---- full render: cues per scene + ambience + ducking under voice + mastering
+  function renderPlan(plan) {
+    var AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    var total = Math.max(1, plan.total || 10);
+    var sr = 48000;
+    var ctx = new AC(2, Math.ceil(total * sr), sr);
+    var master = ctx.createGain();
+    master.gain.value = 0.9;
+    master.connect(ctx.destination);
+    var musicBus = ctx.createGain();
+    musicBus.gain.value = plan.musicLevel == null ? 0.75 : plan.musicLevel;
+    musicBus.connect(master);
+    var ambBus = ctx.createGain();
+    ambBus.gain.value = plan.ambienceLevel == null ? 0.5 : plan.ambienceLevel;
+    ambBus.connect(master);
+
+    (plan.cues || []).forEach(function (c) {
+      scheduleMood(ctx, musicBus, c.mood, Math.max(0, c.start), Math.max(0.5, c.dur), { intensity: c.intensity, bpm: c.bpm });
+    });
+    (plan.ambience || []).forEach(function (a) {
+      scheduleAmbience(ctx, ambBus, a.kind, Math.max(0, a.start), Math.max(0.5, a.dur), a.level);
+    });
+
+    // duck the music under narration windows (one curve for the whole render)
+    var voice = plan.voice || [];
+    if (plan.duck !== false && voice.length) {
+      var ml = plan.musicLevel == null ? 0.75 : plan.musicLevel;
+      var duckTo = ml * 0.28, step = 0.05, n = Math.max(2, Math.ceil(total / step) + 1);
+      var curve = new Float32Array(n);
+      for (var i = 0; i < n; i++) {
+        var t = Math.min(total, i * step), g = ml;
+        for (var j = 0; j < voice.length; j++) {
+          var v = voice[j], a0 = Math.max(0, v.start - 0.15), b0 = v.start + v.dur + 0.45;
+          if (t < a0 || t > b0) continue;
+          var k = 1;
+          if (t < v.start) k = (t - a0) / 0.15;
+          else if (t > v.start + v.dur) k = 1 - (t - (v.start + v.dur)) / 0.45;
+          k = Math.max(0, Math.min(1, k));
+          k = 0.5 - 0.5 * Math.cos(Math.PI * k);
+          g = Math.min(g, ml + (duckTo - ml) * k);
+        }
+        curve[i] = g;
+      }
+      try { musicBus.gain.setValueCurveAtTime(curve, 0, total); } catch (e) { /* keep flat */ }
+    }
+
+    return ctx.startRendering().then(function (buf) {
+      var stats = (window.CinemaDub && CinemaDub.master) ? CinemaDub.master(buf, { targetPeak: 0.891 }) : null;
+      return { buffer: buf, stats: stats };
+    });
+  }
+
+  return {
+    MOODS: MOODS, AMBIENCE: AMBIENCE, mood: mood,
+    renderPlan: renderPlan, scheduleMood: scheduleMood, scheduleAmbience: scheduleAmbience,
+    encodeWAV: function (b) { return window.CinemaDub.encodeWAV(b); }
+  };
+})();
+
 /* ---- qc.js ---- */
 /* CINEMA — Quality control: pre-export checks on a project.
    Pure logic, no DOM. Returns a list of {level:'error'|'warn'|'ok', code, ar, fix}. */
@@ -3081,6 +3328,8 @@ window.CinemaDub = (function () {
       desc: 'مسارات فيديو وصوت ونص، سحب وإفلات، قص وتريم، سرعة، انتقالات، تصحيح ألوان، مكس، تراجع وحفظ تلقائي — موبايل وكمبيوتر.', st: 'ok', stTxt: 'شغال' },
     { id: 'subs', name: 'استوديو الدبلجة والترجمة', ic: '💬', format: 'shorts', style: 'neutral', duration: 30, aspect: '16:9',
       desc: 'لهجات مصرية وسعودية وخليجية وشامية وفصحى وإنجليزي، توقيت على مدة الفيديو، مكس WAV، وSRT. توليد الصوت المرخّص ومزامنة الشفايف محتاجين مزوّد.', st: 'partial', stTxt: 'جزئي' },
+    { id: 'score', name: 'استوديو تصميم الصوت', ic: '🎼', format: 'cine', style: 'night', duration: 30, aspect: '16:9',
+      desc: 'موسيقى وأجواء بتتولّد بـWeb Audio (تشويق/دراما/أكشن/ملحمي/حزين/هادئ)، مطابقة لكل مشهد، ducking تحت الكلام، ماسترنج، WAV.', st: 'ok', stTxt: 'شغال' },
     { id: 'shorts', name: 'مولّد الشورتس', ic: '⚡', format: 'shorts', style: 'reels', duration: 30, aspect: '9:16',
       desc: 'ارفع فيديو طويل، نلاقي قمم الصوت، ونقطّع مقاطع عمودية بترجمة.', st: 'ok', stTxt: 'شغال' },
     { id: '4k', name: 'تصدير 4K', ic: '4K', format: 'cine', style: 'hollywood', duration: 60, aspect: '16:9',
@@ -3178,6 +3427,7 @@ window.CinemaDub = (function () {
       return;
     }
     if (id === 'editor') { go('#/editor'); return; }
+    if (id === 'score') { go('#/score'); return; }
     if (id === 'subs') { go('#/dub'); return; }
     if (id === 'chars') { go('#/chars'); return; }
     if (id === 'vfx') { go('#/vfx'); return; }
@@ -6712,6 +6962,224 @@ window.CinemaDub = (function () {
     });
   }
   window.CinemaDubUI = { render: render, mixNow: mixNow, state: st, replan: replan, piperSay: piperSay, piperLoad: piperLoad, gen: genLine };
+})();
+
+/* ---- app_score.js ---- */
+/* CINEMA v7 — score studio UI (route #/score). Engine in score.js; one-shot SFX stay in #/sfx. */
+(function () {
+  'use strict';
+  var C = window.CINEMA, S = window.CinemaScore, D = window.CinemaDub;
+  var $ = C.$, esc = C.esc, mmss = C.mmss;
+  var lastBlob = null, lastStats = null, lastInfo = '';
+
+  var DEFAULT_MOODS = ['suspense', 'drama', 'action', 'epic', 'sad', 'calm'];
+
+  function opts(list, cur) {
+    return list.map(function (o) {
+      return '<option value="' + o[0] + '"' + (String(o[0]) === String(cur) ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+    }).join('');
+  }
+  function moodOpts(cur) { return opts(S.MOODS.map(function (m) { return [m.id, m.name]; }), cur); }
+
+  function projectOptions() {
+    return (C.S.projects || []).filter(function (p) { return (p.scenes || []).length; });
+  }
+
+  function render(view) {
+    C.setCrumb('استوديو تصميم الصوت');
+    view.innerHTML =
+      '<h1>استوديو تصميم الصوت</h1>' +
+      '<p class="muted" style="margin-top:6px">موسيقى وأجواء بتتولّد فعليًا في المتصفح بـWeb Audio (مفيش ملفات جاهزة ولا مفتاح)، مع مطابقة لكل مشهد، ducking تحت الكلام، وماسترنج.</p>' +
+      '<div class="card" style="margin-top:14px"><h3>١) موسيقى لمشهد واحد</h3>' +
+        '<div class="grid g4" style="margin-top:10px">' +
+          '<div><label class="f">المزاج</label><select id="s_mood">' + moodOpts('suspense') + '</select></div>' +
+          '<div><label class="f">المدة (ث)</label><input type="number" id="s_dur" value="20" min="3" max="180"></div>' +
+          '<div><label class="f">الشدة <b id="s_intv">60</b>%</label><input type="range" id="s_int" min="0" max="100" value="60" style="width:100%"></div>' +
+          '<div><label class="f">إيقاع (BPM، فاضي = تلقائي)</label><input type="number" id="s_bpm" placeholder="تلقائي" min="50" max="180"></div>' +
+        '</div>' +
+        '<div class="row" style="margin-top:12px;gap:6px;flex-wrap:wrap">' +
+          '<button class="btn primary" id="s_go">ولّد وسمّع</button>' +
+          '<button class="btn ghost" id="s_dl">نزّل WAV</button>' +
+          '<button class="btn ghost" id="s_put">حطّه في مشروع</button>' +
+          '<span class="tiny dim" id="s_msg">—</span>' +
+        '</div>' +
+        '<div id="s_stats" class="tiny dim" style="margin-top:8px"></div></div>' +
+      '<div class="card"><div class="row between"><h3>٢) سكور لكل مشاهد المشروع</h3><span class="tiny dim">مطابقة تلقائية + ducking</span></div>' +
+        '<div id="s_scenes" style="margin-top:10px"></div>' +
+        '<div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap">' +
+          '<button class="btn primary" id="s_all">ولّد السكور لكل المشاهد</button>' +
+          '<button class="btn ghost" id="s_allput">حطّه في مشروع</button>' +
+          '<span class="tiny dim" id="s_allmsg">—</span>' +
+        '</div></div>' +
+      '<div class="card"><h3>٣) أجواء (ambience)</h3>' +
+        '<div class="grid g4" style="margin-top:10px">' +
+          '<div><label class="f">النوع</label><select id="a_kind">' + opts(S.AMBIENCE.map(function (a) { return [a.id, a.name]; }), 'rain') + '</select></div>' +
+          '<div><label class="f">المدة (ث)</label><input type="number" id="a_dur" value="15" min="3" max="180"></div>' +
+          '<div><label class="f">المستوى</label><input type="range" id="a_lvl" min="0" max="100" value="70" style="width:100%"></div>' +
+          '<div><label class="f">&nbsp;</label><button class="btn sm" id="a_go">ولّد</button></div>' +
+        '</div>' +
+        '<div class="row" style="margin-top:10px;gap:6px"><button class="btn ghost sm" id="a_dl">نزّل WAV</button>' +
+          '<a class="btn ghost sm" href="#/sfx">مؤثرات لحظية (whoosh/ضربة/riser) ←</a></div></div>';
+    renderScenes();
+    wire();
+  }
+
+  function currentProject() {
+    var ps = projectOptions();
+    var sel = $('#s_proj');
+    if (sel) {
+      var found = ps.filter(function (p) { return p.id === sel.value; })[0];
+      if (found) return found;
+    }
+    return ps[0] || null;
+  }
+
+  function renderScenes() {
+    var host = $('#s_scenes');
+    var ps = projectOptions();
+    if (!ps.length) {
+      host.innerHTML = '<p class="muted tiny">مفيش مشاريع فيها مشاهد. ابدأ من <a href="#/tools">أداة</a> وارجع هنا.</p>';
+      return;
+    }
+    var cur = currentProject();
+    host.innerHTML = '<div class="row" style="gap:10px;align-items:flex-end;margin-bottom:10px">' +
+      '<div><label class="f">المشروع</label><select id="s_proj">' +
+      ps.map(function (p) { return '<option value="' + p.id + '"' + (cur && p.id === cur.id ? ' selected' : '') + '>' + esc(p.name || p.topic || 'بدون اسم') + '</option>'; }).join('') +
+      '</select></div><span class="tiny dim">' + cur.scenes.length + ' مشهد · ' + mmss(cur.scenes.reduce(function (a, s) { return a + (s.duration || 0); }, 0)) + '</span></div>' +
+      '<table><thead><tr><th>#</th><th>المشهد</th><th>المدة</th><th>المزاج</th><th>الشدة</th><th>جو (اختياري)</th></tr></thead><tbody>' +
+      cur.scenes.map(function (s, i) {
+        return '<tr><td>' + (i + 1) + '</td><td class="tiny">' + esc((s.shotAr || '') + (s.text ? ' · ' + String(s.text).slice(0, 28) : '')) + '</td>' +
+          '<td class="ltr tiny">' + (s.duration || 0).toFixed(1) + 'ث</td>' +
+          '<td><select data-smood="' + i + '">' + moodOpts(DEFAULT_MOODS[i % DEFAULT_MOODS.length]) + '</select></td>' +
+          '<td><input type="number" class="in-xs" data-sint="' + i + '" min="0" max="100" value="' + (55 + (i % 3) * 10) + '"></td>' +
+          '<td><select data-samb="' + i + '"><option value="">بدون</option>' +
+            S.AMBIENCE.map(function (a) { return '<option value="' + a.id + '">' + esc(a.name) + '</option>'; }).join('') + '</select></td></tr>';
+      }).join('') + '</tbody></table>';
+    $('#s_proj').onchange = renderScenes;
+  }
+
+  function scenePlan() {
+    var p = currentProject();
+    if (!p) return null;
+    var cues = [], amb = [], voice = [], acc = 0;
+    p.scenes.forEach(function (s, i) {
+      var dur = Math.max(0.5, s.duration || 3);
+      var moodSel = document.querySelector('[data-smood="' + i + '"]');
+      var intSel = document.querySelector('[data-sint="' + i + '"]');
+      var ambSel = document.querySelector('[data-samb="' + i + '"]');
+      cues.push({ start: acc, dur: dur, mood: moodSel ? moodSel.value : 'suspense', intensity: intSel ? Number(intSel.value) / 100 : 0.6 });
+      if (ambSel && ambSel.value) amb.push({ kind: ambSel.value, start: acc, dur: dur, level: 1 });
+      if (s.voice) voice.push({ start: acc, dur: dur });
+      acc += dur;
+    });
+    return { total: acc, cues: cues, ambience: amb, voice: voice, duck: true, musicLevel: 0.75, ambienceLevel: 0.5, project: p };
+  }
+
+  function showStats(res) {
+    var box = $('#s_stats');
+    lastStats = res.stats;
+    if (!box) return;
+    if (!res.stats) { box.textContent = ''; return; }
+    var st = res.stats;
+    box.innerHTML = 'المدة ' + res.buffer.duration.toFixed(1) + 'ث · قبل الماستر: قمة ' + st.peakBeforeDb + ' dBFS / متوسط ' + st.rmsBeforeDb +
+      ' · بعد: قمة ' + st.peakAfterDb + ' dBFS / متوسط ' + st.rmsAfterDb + ' · قص: ' + st.clippedAfter;
+  }
+
+  function toBlob(buffer) {
+    return D.encodeWAV(buffer);
+  }
+
+  function play(buffer) {
+    var ac = new (window.AudioContext || window.webkitAudioContext)();
+    var src = ac.createBufferSource();
+    src.buffer = buffer;
+    src.connect(ac.destination);
+    src.start(0);
+  }
+
+  function insertInto(project, blob, name) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () {
+        var TL = window.CinemaTL;
+        TL.ensure(project);
+        var a2 = TL.track(project, 'a2') || TL.addTrack(project, 'audio', 'موسيقى A2');
+        var dur = Math.round(blob.__dur * 10) / 10 || 10;
+        TL.addClip(project, a2.id, { name: name, type: 'audio', src: fr.result, start: 0, dur: dur, srcDur: dur, volume: 0.42 });
+        TL.syncScenes(project);
+        C.upsert(project);
+        C.save();
+        res(a2);
+      };
+      fr.onerror = rej;
+      fr.readAsDataURL(blob);
+    });
+  }
+
+  function wire() {
+    var el;
+    if ((el = $('#s_int'))) el.oninput = function () { $('#s_intv').textContent = this.value; };
+    if ((el = $('#s_go'))) el.onclick = function () {
+      var mood = $('#s_mood').value, dur = Math.max(3, Number($('#s_dur').value) || 20);
+      var intensity = Number($('#s_int').value) / 100;
+      var bpm = $('#s_bpm').value ? Number($('#s_bpm').value) : undefined;
+      $('#s_msg').textContent = 'بيولّد…';
+      S.renderPlan({ total: dur, cues: [{ start: 0, dur: dur, mood: mood, intensity: intensity, bpm: bpm }], duck: false, musicLevel: 0.8 })
+        .then(function (res) {
+          lastBlob = toBlob(res.buffer);
+          lastBlob.__dur = res.buffer.duration;
+          lastInfo = 'score-' + mood;
+          showStats(res);
+          play(res.buffer);
+          $('#s_msg').textContent = 'جاهز: ' + res.buffer.duration.toFixed(1) + 'ث';
+        }).catch(function (e) { $('#s_msg').textContent = 'وقف: ' + String(e && e.message || e).slice(0, 80); });
+    };
+    if ((el = $('#s_dl'))) el.onclick = function () {
+      if (!lastBlob) { C.toast('ولّد الأول'); return; }
+      C.download(lastInfo + '.wav', lastBlob);
+    };
+    if ((el = $('#s_put'))) el.onclick = function () {
+      if (!lastBlob) { C.toast('ولّد الأول'); return; }
+      var p = currentProject();
+      if (!p) { C.toast('افتح مشروع فيه مشاهد الأول'); return; }
+      insertInto(p, lastBlob, lastInfo + '.wav').then(function () { C.toast('اتحط على مسار الموسيقى في «' + (p.name || 'مشروع') + '»'); });
+    };
+    if ((el = $('#s_all'))) el.onclick = function () {
+      var plan = scenePlan();
+      if (!plan) { C.toast('مفيش مشروع'); return; }
+      $('#s_allmsg').textContent = 'بيولّد ' + plan.cues.length + ' مقطع…';
+      S.renderPlan(plan).then(function (res) {
+        lastBlob = toBlob(res.buffer); lastBlob.__dur = res.buffer.duration;
+        lastInfo = 'score-' + (plan.project.name || 'project');
+        showStats(res);
+        play(res.buffer);
+        $('#s_allmsg').textContent = 'جاهز: ' + res.buffer.duration.toFixed(1) + 'ث · ' + plan.cues.length + ' مقطع';
+      }).catch(function (e) { $('#s_allmsg').textContent = 'وقف: ' + String(e && e.message || e).slice(0, 90); });
+    };
+    if ((el = $('#s_allput'))) el.onclick = function () {
+      var plan = scenePlan();
+      if (!plan || !lastBlob) { C.toast('ولّد السكور الأول'); return; }
+      insertInto(plan.project, lastBlob, lastInfo + '.wav').then(function () { C.toast('السكور اتحط على مسار الموسيقى'); });
+    };
+    if ((el = $('#a_go'))) el.onclick = function () {
+      var kind = $('#a_kind').value, dur = Math.max(3, Number($('#a_dur').value) || 15), lvl = Number($('#a_lvl').value) / 100;
+      S.renderPlan({ total: dur, cues: [], ambience: [{ kind: kind, start: 0, dur: dur, level: lvl }], duck: false, ambienceLevel: 0.9 })
+        .then(function (res) {
+          lastBlob = toBlob(res.buffer); lastBlob.__dur = res.buffer.duration;
+          lastInfo = 'amb-' + kind;
+          showStats(res);
+          play(res.buffer);
+          $('#s_msg').textContent = 'جو جاهز: ' + res.buffer.duration.toFixed(1) + 'ث';
+        });
+    };
+    if ((el = $('#a_dl'))) el.onclick = function () {
+      if (!lastBlob) { C.toast('ولّد الأول'); return; }
+      C.download(lastInfo + '.wav', lastBlob);
+    };
+  }
+
+  C.routes.score = function (view) { render(view); };
+  window.CinemaScoreUI = { render: render, scenePlan: scenePlan };
 })();
 
 </script>
