@@ -3168,9 +3168,72 @@ window.CinemaScore = (function () {
       }
     } catch (e) { console.warn('load failed', e); }
   }
+  // heavy media (data URLs) lives in IndexedDB; the project keeps a short reference
+  var MEDIA_MIN = 1500;
+  function mediaRef(kind, p, slot) { return 'media:' + p.id + ':' + kind + ':' + slot; }
+  function stripMedia(p) {
+    var copy;
+    try { copy = JSON.parse(JSON.stringify(p)); } catch (e) { return p; }
+    var puts = [];
+    (copy.scenes || []).forEach(function (sc, i) {
+      if (sc.image && sc.image.length > MEDIA_MIN) { var k1 = mediaRef('img', p, i); puts.push([k1, sc.image]); sc.imageRef = k1; sc.image = ''; }
+      if (sc.voice && sc.voice.length > MEDIA_MIN) { var k2 = mediaRef('voice', p, i); puts.push([k2, sc.voice]); sc.voiceRef = k2; sc.voice = ''; }
+    });
+    ((copy.tl && copy.tl.tracks) || []).forEach(function (t) {
+      (t.clips || []).forEach(function (c, i) {
+        if (c.src && c.src.length > MEDIA_MIN) {
+          var k3 = mediaRef('clip', p, t.id + ':' + i);
+          puts.push([k3, c.src]); c.srcRef = k3; c.src = '';
+        }
+      });
+    });
+    if (copy.audio && copy.audio.music && copy.audio.music.length > MEDIA_MIN) {
+      var k4 = mediaRef('music', p, 'a2');
+      puts.push([k4, copy.audio.music]); copy.audio.musicRef = k4; copy.audio.music = '';
+    }
+    return { copy: copy, puts: puts };
+  }
+
   function save() {
-    try { localStorage.setItem(KEY, JSON.stringify({ user: S.user, projects: S.projects, fd: S.fd || [], long: S.long || [], chars: S.chars || [] })); }
-    catch (e) { toast('مش قادر أحفظ المشروع — مساحة المتصفح اتملّت. امسح مشاريع قديمة.'); }
+    try {
+      var slim = [], allPuts = [];
+      (S.projects || []).forEach(function (p) {
+        var r = stripMedia(p);
+        slim.push(r.copy);
+        allPuts = allPuts.concat(r.puts);
+      });
+      var payload = JSON.stringify({ user: S.user, projects: slim, fd: S.fd || [], long: S.long || [], chars: S.chars || [] });
+      localStorage.setItem(KEY, payload);
+      S.__savedBytes = payload.length;
+      if (allPuts.length) {
+        allPuts.forEach(function (kv) { assetPut(kv[0], kv[1]); });
+      }
+    } catch (e) {
+      toast('مش قادر أحفظ المشروع — مساحة المتصفح اتملّت. امسح مشاريع قديمة أو نزّل نسخة من المشروع.');
+    }
+  }
+
+  // put the media back after a reload (async, then re-render once)
+  function rehydrate() {
+    var jobs = [];
+    (S.projects || []).forEach(function (p) {
+      (p.scenes || []).forEach(function (sc) {
+        if (sc.imageRef) jobs.push(assetGet(sc.imageRef).then(function (v) { if (v) sc.image = v; }));
+        if (sc.voiceRef) jobs.push(assetGet(sc.voiceRef).then(function (v) { if (v) sc.voice = v; }));
+      });
+      ((p.tl && p.tl.tracks) || []).forEach(function (t) {
+        (t.clips || []).forEach(function (c) {
+          if (c.srcRef) jobs.push(assetGet(c.srcRef).then(function (v) { if (v) c.src = v; }));
+        });
+      });
+      if (p.audio && p.audio.musicRef) jobs.push(assetGet(p.audio.musicRef).then(function (v) { if (v) p.audio.music = v; }));
+    });
+    return Promise.all(jobs);
+  }
+  function storageInfo() {
+    var used = 0;
+    try { used = (localStorage.getItem(KEY) || '').length; } catch (e) { used = 0; }
+    return { bytes: used, limit: 5 * 1024 * 1024, pct: Math.round(used / (5 * 1024 * 1024) * 100) };
   }
 
   // ---------------- IndexedDB for heavy assets ----------------
@@ -3538,6 +3601,7 @@ window.CinemaScore = (function () {
   window.CINEMA = {
     S: S, $: $, $$: $$, uid: uid, esc: esc, mmss: mmss, bytes: bytes, when: when,
     load: load, save: save, upsert: upsert, findProject: findProject, blankProject: blankProject,
+    rehydrate: rehydrate, storageInfo: storageInfo,
     snapshot: snapshot, addExport: addExport, toast: toast, modal: modal, closeModal: closeModal,
     download: download, zip: zip, assetPut: assetPut, assetGet: assetGet, assetDel: assetDel,
     go: go, render: render, routes: routes, setCrumb: setCrumb, setStatus: setStatus,
@@ -3545,6 +3609,7 @@ window.CinemaScore = (function () {
   };
 
   load();
+  rehydrate().then(function () { try { render(); } catch (e) {} });
   window.addEventListener('hashchange', render);
   document.addEventListener('DOMContentLoaded', function () { render(); });
   if (document.readyState !== 'loading') render();
