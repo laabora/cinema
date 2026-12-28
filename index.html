@@ -7182,6 +7182,350 @@ window.CinemaScore = (function () {
   window.CinemaScoreUI = { render: render, scenePlan: scenePlan };
 })();
 
+/* ---- app_shorts.js ---- */
+/* CINEMA v7 — shorts factory: long video -> several vertical shorts with hook, captions, SRT, thumbnail, copy.
+   Replaces the old single-clip #/shorts screen (same route, more of everything). All client-side, no keys. */
+(function () {
+  'use strict';
+  var C = window.CINEMA;
+  var $ = C.$, esc = C.esc, mmss = C.mmss;
+
+  var state = {
+    file: null, url: '', duration: 0, peaks: [], clips: [],
+    target: 20, fit: 'pad', platform: 'tiktok', busy: false
+  };
+
+  var PLATFORMS = [
+    ['tiktok', 'تيك توك', '9:16 · 1080×1920 · كابشن سريع'],
+    ['reels', 'ريلز', '9:16 · هوك أول ثانية'],
+    ['shorts', 'يوتيوب شورتس', '9:16 · عنوان في الأول'],
+    ['square', 'مربع (فيسبوك/إنستجرام)', '1:1']
+  ];
+
+  function opts(list, cur) {
+    return list.map(function (o) {
+      return '<option value="' + o[0] + '"' + (String(o[0]) === String(cur) ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+    }).join('');
+  }
+  function tc(t) {
+    var h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = Math.floor(t % 60), ms = Math.round((t - Math.floor(t)) * 1000);
+    function p(x, n) { var v = String(x); while (v.length < n) v = '0' + v; return v; }
+    return p(h, 2) + ':' + p(m, 2) + ':' + p(s, 2) + ',' + p(ms, 3);
+  }
+
+  function render(view) {
+    C.setCrumb('مصنع الشورتس');
+    view.innerHTML =
+      '<h1>مصنع الشورتس</h1>' +
+      '<p class="muted" style="margin-top:6px">ارفع فيديو طويل: بنحلّل الصوت ونقترح أكتر لحظات طاقة، وتطلّع منها شورتس عمودية بهوك وكابشن وترجمة وثامبنيل وعنوان — كله على جهازك.</p>' +
+      '<div class="card" style="margin-top:14px"><div class="row" style="flex-wrap:wrap;gap:10px">' +
+        '<label class="btn primary" style="cursor:pointer">ارفع فيديو<input type="file" accept="video/*" id="f_file" style="display:none"></label>' +
+        '<span class="tiny dim" id="f_name">مفيش ملف</span></div>' +
+        '<div class="grid g4" style="margin-top:12px">' +
+          '<div><label class="f">طول الشورت (ث)</label><input type="number" id="f_len" value="20" min="5" max="60"></div>' +
+          '<div><label class="f">عدد الشورتس</label><input type="number" id="f_count" value="5" min="1" max="10"></div>' +
+          '<div><label class="f">الكادر</label><select id="f_fit"><option value="pad">خلفية مموّهة + الكادر كامل</option><option value="crop">قص في النص</option></select></div>' +
+          '<div><label class="f">المنصة</label><select id="f_plat">' + opts(PLATFORMS, 'tiktok') + '</select></div>' +
+        '</div>' +
+        '<div class="bar" style="margin-top:12px"><i id="f_bar"></i></div>' +
+        '<p class="tiny dim" id="f_msg" style="margin-top:8px">التحليل بيشتغل على جهازك — الملف مش بيترفع لأي سيرفر.</p></div>' +
+      '<div class="card hidden" id="f_list"></div>' +
+      '<div class="card"><div class="row between"><h3>الخطة والتصدير</h3>' +
+        '<div class="row"><button class="btn sm ghost" id="f_plan">نزّل خطة JSON</button>' +
+        '<button class="btn sm ghost" id="f_all">صدّر المحدد</button></div></div>' +
+        '<p class="tiny dim" style="margin-top:6px">التصدير بيسجّل من الكانفس بالزمن الحقيقي (شورت ٢٠ث = ٢٠ث تسجيل). الكابشن مكتوب بإيدك أو مستورد — مفيش تفريغ كلام تلقائي بلا مزوّد.</p>' +
+        '<div class="bar" style="margin-top:10px"><i id="f_bar2"></i></div><p class="tiny dim" id="f_msg2"></p></div>';
+    wire();
+  }
+
+  function wire() {
+    $('#f_file').onchange = function () {
+      var f = this.files[0];
+      if (!f) return;
+      state.file = f;
+      state.url = URL.createObjectURL(f);
+      $('#f_name').textContent = f.name + ' · ' + C.bytes(f.size);
+      analyse(f);
+    };
+    $('#f_len').onchange = function () { state.target = Math.max(5, Number(this.value) || 20); };
+    $('#f_count').onchange = function () { };
+    $('#f_fit').onchange = function () { state.fit = this.value; };
+    $('#f_plat').onchange = function () { state.platform = this.value; };
+    $('#f_plan').onclick = downloadPlan;
+    $('#f_all').onclick = function () { exportSelected(); };
+  }
+
+  function analyse(file) {
+    var msg = $('#f_msg'), bar = $('#f_bar');
+    msg.textContent = 'بحلّل الصوت…';
+    var ac = new (window.AudioContext || window.webkitAudioContext)();
+    file.arrayBuffer().then(function (ab) {
+      return new Promise(function (res, rej) { ac.decodeAudioData(ab, res, rej); });
+    }).then(function (buf) {
+      state.duration = buf.duration;
+      var sr = buf.sampleRate, win = Math.floor(sr * 0.5);
+      var data = buf.getChannelData(0);
+      var frames = Math.floor(data.length / win);
+      var rms = [];
+      for (var i = 0; i < frames; i++) {
+        var s = 0;
+        for (var j = 0; j < win; j += 4) { var v = data[i * win + j]; s += v * v; }
+        rms.push(Math.sqrt(s / (win / 4)));
+      }
+      // smooth and pick local peaks with spacing
+      var target = Math.max(5, Number($('#f_len').value) || 20);
+      var count = Math.max(1, Math.min(10, Number($('#f_count').value) || 5));
+      var peaks = [];
+      for (var k = 2; k < rms.length - 2; k++) {
+        if (rms[k] > rms[k - 1] && rms[k] >= rms[k + 1] && rms[k] > 0.02) peaks.push({ t: k * 0.5, e: rms[k] });
+      }
+      peaks.sort(function (a, b) { return b.e - a.e; });
+      var picked = [];
+      peaks.forEach(function (pk) {
+        if (picked.length >= count) return;
+        var ok = picked.every(function (q) { return Math.abs(q.t - pk.t) > target * 0.9; });
+        if (ok && pk.t > 1 && pk.t < state.duration - 2) picked.push(pk);
+      });
+      picked.sort(function (a, b) { return a.t - b.t; });
+      state.clips = picked.map(function (pk, i) {
+        var start = Math.max(0, Math.min(state.duration - 3, pk.t - target * 0.25));
+        var dur = Math.min(target, state.duration - start);
+        return {
+          id: 'c' + (i + 1), on: true, start: Math.round(start * 10) / 10, dur: Math.round(dur * 10) / 10,
+          score: Math.round(pk.e * 1000) / 1000, hook: '', caption: '', title: '', desc: '', rendered: ''
+        };
+      });
+      msg.textContent = 'خلص: ' + state.clips.length + ' شورت مقترح من فيديو ' + mmss(state.duration) + '.';
+      bar.style.width = '100%';
+      drawList();
+    }).catch(function (e) {
+      msg.textContent = 'مش عارف أقرا الصوت: ' + String(e && e.message || e).slice(0, 90);
+    });
+  }
+
+  function drawList() {
+    var host = $('#f_list');
+    host.classList.remove('hidden');
+    host.innerHTML = '<div class="row between"><h3>الشورتس المقترحة</h3><span class="tiny dim">' +
+      state.clips.length + ' مقطع · اضبط الهوك والكابشن قبل التصدير</span></div>' +
+      '<table class="dubtable" style="margin-top:10px"><thead><tr><th></th><th>#</th><th>البداية</th><th>المدة</th><th>الهوك (أول ٣ث)</th>' +
+      '<th>الكابشن (سطر لكل جملة)</th><th>العنوان</th><th></th></tr></thead><tbody>' +
+      state.clips.map(function (c, i) {
+        return '<tr><td><input type="checkbox" data-on="' + i + '"' + (c.on ? ' checked' : '') + '></td>' +
+          '<td>' + (i + 1) + '</td>' +
+          '<td><input type="number" class="in-xs" step="0.1" data-start="' + i + '" value="' + c.start + '"></td>' +
+          '<td><input type="number" class="in-xs" step="0.1" data-dur="' + i + '" value="' + c.dur + '"></td>' +
+          '<td><input type="text" class="in-sm" data-hook="' + i + '" value="' + esc(c.hook) + '" placeholder="مثال: اللي محدش قاله"></td>' +
+          '<td><textarea class="in-sm" rows="2" data-cap="' + i + '" placeholder="اكتب الترجمة هنا — سطر لكل جملة">' + esc(c.caption) + '</textarea></td>' +
+          '<td><input type="text" class="in-sm" data-title="' + i + '" value="' + esc(c.title) + '" placeholder="عنوان للنشر"></td>' +
+          '<td><div class="row" style="gap:4px;flex-wrap:wrap">' +
+            '<button class="btn sm" data-exp="' + i + '">صدّر</button>' +
+            '<button class="btn sm ghost" data-srt="' + i + '">SRT</button>' +
+            '<button class="btn sm ghost" data-thumb="' + i + '">ثامبنيل</button>' +
+            '<button class="btn sm ghost" data-copy="' + i + '">عنوان+وصف</button>' +
+            (c.rendered ? '<span class="tag ok">' + esc(c.rendered) + '</span>' : '') +
+          '</div></td></tr>';
+      }).join('') + '</tbody></table>';
+
+    C.$$('[data-on]').forEach(function (el) { el.onchange = function () { state.clips[Number(el.dataset.on)].on = this.checked; }; });
+    C.$$('[data-start]').forEach(function (el) { el.onchange = function () { state.clips[Number(el.dataset.start)].start = Number(this.value) || 0; }; });
+    C.$$('[data-dur]').forEach(function (el) { el.onchange = function () { state.clips[Number(el.dataset.dur)].dur = Number(this.value) || 10; }; });
+    C.$$('[data-hook]').forEach(function (el) { el.oninput = function () { state.clips[Number(el.dataset.hook)].hook = this.value; }; });
+    C.$$('[data-cap]').forEach(function (el) { el.oninput = function () { state.clips[Number(el.dataset.cap)].caption = this.value; }; });
+    C.$$('[data-title]').forEach(function (el) { el.oninput = function () { state.clips[Number(el.dataset.title)].title = this.value; }; });
+    C.$$('[data-exp]').forEach(function (b) { b.onclick = function () { exportClip(state.clips[Number(b.dataset.exp)]); }; });
+    C.$$('[data-srt]').forEach(function (b) { b.onclick = function () { downloadSRT(state.clips[Number(b.dataset.srt)]); }; });
+    C.$$('[data-thumb]').forEach(function (b) { b.onclick = function () { thumb(state.clips[Number(b.dataset.thumb)]); }; });
+    C.$$('[data-copy]').forEach(function (b) { b.onclick = function () { copyPack(state.clips[Number(b.dataset.copy)]); }; });
+  }
+
+  function captionLines(c) {
+    return String(c.caption || '').split('\n').map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
+  function downloadSRT(c) {
+    var lines = captionLines(c);
+    if (!lines.length) { C.toast('اكتب كابشن الأول'); return; }
+    var per = c.dur / lines.length;
+    var out = lines.map(function (t, i) {
+      return (i + 1) + '\n' + tc(i * per) + ' --> ' + tc((i + 1) * per) + '\n' + t + '\n';
+    }).join('\n');
+    C.download(c.id + '.srt', new Blob([out], { type: 'text/plain;charset=utf-8' }));
+  }
+
+  function downloadPlan() {
+    var plan = {
+      kind: 'cinema-shorts-plan', createdAt: new Date().toISOString(),
+      source: state.file ? state.file.name : '', sourceDuration: state.duration,
+      platform: state.platform, fit: state.fit,
+      clips: state.clips.map(function (c) {
+        return { id: c.id, start: c.start, dur: c.dur, score: c.score, hook: c.hook, caption: c.caption, title: c.title };
+      })
+    };
+    C.download('shorts-plan.json', new Blob([JSON.stringify(plan, null, 2)], { type: 'application/json' }));
+  }
+
+  function dims(platform) { return platform === 'square' ? [1080, 1080] : [1080, 1920]; }
+
+  function drawFrame(g, video, W, H, fit, localT, dur, hook, lines) {
+    g.fillStyle = '#07060f'; g.fillRect(0, 0, W, H);
+    if (video && video.readyState >= 2) {
+      var vw = video.videoWidth, vh = video.videoHeight;
+      if (fit === 'crop') {
+        var cover = Math.max(W / vw, H / vh);
+        var dw = vw * cover, dh = vh * cover;
+        g.drawImage(video, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      } else {
+        var sc = Math.min(W / vw, H / vh);
+        var bw = vw * sc, bh = vh * sc;
+        g.save(); g.filter = 'blur(26px) brightness(.55)';
+        g.drawImage(video, (W - W) / 2, (H - H) / 2, W, H);
+        g.restore();
+        g.drawImage(video, (W - bw) / 2, (H - bh) / 2, bw, bh);
+      }
+    }
+    // hook for the first 3 seconds
+    if (hook && localT < 3) {
+      var fs = Math.round(H * 0.062);
+      g.font = 'bold ' + fs + 'px "Noto Kufi Arabic",Tahoma';
+      g.textAlign = 'center'; g.direction = 'rtl';
+      var grad = g.createLinearGradient(0, 0, 0, H * 0.34);
+      grad.addColorStop(0, 'rgba(6,5,14,.85)'); grad.addColorStop(1, 'rgba(6,5,14,0)');
+      g.fillStyle = grad; g.fillRect(0, 0, W, H * 0.34);
+      g.lineWidth = Math.max(4, fs * 0.1); g.strokeStyle = 'rgba(8,6,16,.9)';
+      var words = String(hook).split(' ');
+      var rows = [], line = '';
+      words.forEach(function (w) {
+        var t = (line + ' ' + w).trim();
+        if (g.measureText(t).width > W * 0.86 && line) { rows.push(line); line = w; } else line = t;
+      });
+      if (line) rows.push(line);
+      rows.slice(0, 3).forEach(function (r, i) { g.strokeText(r, W / 2, H * 0.10 + i * fs * 1.25); g.fillStyle = '#fff'; g.fillText(r, W / 2, H * 0.10 + i * fs * 1.25); });
+    }
+    // captions
+    if (lines.length) {
+      var per = dur / lines.length;
+      var idx = Math.min(lines.length - 1, Math.floor(localT / per));
+      var cf = Math.round(H * 0.036);
+      var y = H - H * 0.10;
+      var scrimTop = y - cf * 1.6;
+      var sc = g.createLinearGradient(0, scrimTop, 0, H);
+      sc.addColorStop(0, 'rgba(6,5,14,0)'); sc.addColorStop(0.5, 'rgba(6,5,14,.7)'); sc.addColorStop(1, 'rgba(6,5,14,.92)');
+      g.fillStyle = sc; g.fillRect(0, scrimTop, W, H - scrimTop);
+      g.font = 'bold ' + cf + 'px "Noto Kufi Arabic",Tahoma';
+      g.textAlign = 'center'; g.direction = 'rtl';
+      g.lineWidth = Math.max(3, cf * 0.1); g.strokeStyle = 'rgba(10,8,18,.9)';
+      g.strokeText(lines[idx], W / 2, y);
+      g.fillStyle = '#fff'; g.fillText(lines[idx], W / 2, y);
+    }
+    // progress
+    g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(0, H - 6, W, 6);
+    g.fillStyle = '#22d3ee'; g.fillRect(0, H - 6, W * Math.min(1, localT / dur), 6);
+  }
+
+  function exportClip(c) {
+    if (state.busy) { C.toast('فيه تصدير شغال'); return; }
+    if (!state.url) { C.toast('ارفع فيديو الأول'); return; }
+    var dim = dims(state.platform), W = dim[0], H = dim[1];
+    var lines = captionLines(c);
+    var cv = document.createElement('canvas');
+    cv.width = W; cv.height = H;
+    var g = cv.getContext('2d');
+    var video = document.createElement('video');
+    video.src = state.url; video.muted = false; video.playsInline = true;
+    state.busy = true;
+    var msg = $('#f_msg2'), bar = $('#f_bar2');
+    msg.textContent = 'بجهّز الشورت…';
+    video.addEventListener('loadedmetadata', function () {
+      video.currentTime = c.start;
+      video.addEventListener('seeked', function once() {
+        video.removeEventListener('seeked', once);
+        var stream = cv.captureStream(30);
+        try {
+          var ac = new (window.AudioContext || window.webkitAudioContext)();
+          var srcNode = ac.createMediaElementSource(video);
+          var dest = ac.createMediaStreamDestination();
+          srcNode.connect(dest); srcNode.connect(ac.destination);
+          dest.stream.getAudioTracks().forEach(function (t) { stream.addTrack(t); });
+        } catch (e) { /* video keeps its own audio track if capture fails */ }
+        var mime = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'].filter(function (m) {
+          return window.MediaRecorder && MediaRecorder.isTypeSupported(m);
+        })[0];
+        var rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 5_000_000 });
+        var parts = [];
+        rec.ondataavailable = function (e) { if (e.data && e.data.size) parts.push(e.data); };
+        rec.onstop = function () {
+          stream.getTracks().forEach(function (t) { t.stop(); });
+          var blob = new Blob(parts, { type: mime.split(';')[0] });
+          C.download('short-' + c.id + '-' + state.platform + '.webm', blob);
+          c.rendered = Math.round(blob.size / 1024) + ' KB';
+          state.busy = false;
+          msg.textContent = 'خلص: ' + c.id + ' · ' + blob.size + ' بايت';
+          drawList();
+        };
+        rec.start(200);
+        video.play();
+        var t0 = performance.now();
+        (function loop() {
+          var local = (performance.now() - t0) / 1000;
+          if (local >= c.dur) { video.pause(); rec.stop(); return; }
+          drawFrame(g, video, W, H, state.fit, local, c.dur, c.hook, lines);
+          bar.style.width = Math.min(100, local / c.dur * 100) + '%';
+          msg.textContent = 'بسجّل ' + c.id + '… ' + Math.floor(local) + '/' + Math.round(c.dur) + 'ث';
+          requestAnimationFrame(loop);
+        })();
+      });
+    });
+  }
+
+  function exportSelected() {
+    var list = state.clips.filter(function (c) { return c.on; });
+    if (!list.length) { C.toast('اختار شورت واحد على الأقل'); return; }
+    var i = 0;
+    (function next() {
+      if (i >= list.length) { C.toast('خلص تصدير ' + list.length + ' شورت'); return; }
+      var c = list[i++];
+      var timer = setInterval(function () {
+        if (!state.busy) { clearInterval(timer); setTimeout(next, 400); }
+      }, 500);
+      exportClip(c);
+    })();
+  }
+
+  function thumb(c) {
+    if (!state.url) { C.toast('ارفع فيديو الأول'); return; }
+    var dim = dims(state.platform), W = dim[0], H = dim[1];
+    var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    var g = cv.getContext('2d');
+    var video = document.createElement('video');
+    video.src = state.url; video.muted = true;
+    video.addEventListener('loadedmetadata', function () {
+      video.currentTime = c.start + Math.min(1.5, c.dur / 3);
+      video.addEventListener('seeked', function once() {
+        video.removeEventListener('seeked', once);
+        drawFrame(g, video, W, H, state.fit, 1.4, c.dur, c.hook, captionLines(c));
+        cv.toBlob(function (b) { C.download('thumb-' + c.id + '.png', b); }, 'image/png');
+      });
+    });
+  }
+
+  function copyPack(c) {
+    var title = c.title || ('شورت: ' + (c.hook || 'مقطع من الفيديو'));
+    var desc = (c.caption || '').split('\n').slice(0, 3).join(' ') ||
+      'مقطع مختار من فيديو طويل.';
+    var tags = state.platform === 'tiktok' ? '#fyp #foryou' : state.platform === 'reels' ? '#reels #explore' : '#shorts';
+    var pack = title + '\n\n' + desc + '\n\n' + tags;
+    try { navigator.clipboard.writeText(pack); C.toast('اتنسخ العنوان والوصف'); } catch (e) { C.toast('انسخه يدوي'); }
+    C.modal('<h3>عنوان ووصف</h3><pre class="code" style="margin-top:10px;white-space:pre-wrap">' + esc(pack) + '</pre>' +
+      '<div class="row" style="margin-top:12px"><button class="btn ghost" id="cc">قفل</button></div>',
+      function (host) { $('#cc', host).onclick = C.closeModal; });
+  }
+
+  // take over the old single-clip screen: one factory, no duplicate
+  C.routes.shorts = function (view) { render(view); };
+  window.CinemaShorts = { render: render, state: state };
+})();
+
 </script>
 </body>
 </html>
