@@ -2548,14 +2548,17 @@ window.CinemaDub = (function () {
         src.buffer = buf;
         src.playbackRate.value = rate;
         var t0 = Math.max(0, l.start);
-        var dur = Math.min(buf.duration / rate, Math.max(0.2, l.dur || buf.duration));
+        var trimIn = Math.max(0, Number(l.trimStart) || 0);
+        var trimOut = Math.max(0, Number(l.trimEnd) || 0);
+        var usable = Math.max(0.2, buf.duration - trimIn - trimOut);
+        var dur = Math.min(usable / rate, Math.max(0.2, l.dur || usable));
         var peak = l.volume == null ? 1 : Math.max(0, l.volume);
         var g = ac.createGain();
         g.gain.value = 0;
         try { g.gain.setValueCurveAtTime(envelope(0.06, 0.10, dur, peak), t0, dur); }
         catch (e) { g.gain.setValueAtTime(peak, t0); }
         src.connect(g); g.connect(voiceBus);
-        src.start(t0);
+        src.start(t0, Math.min(trimIn, Math.max(0, buf.duration - 0.05)));
         src.stop(Math.min(duration, t0 + dur + 0.02));
       }));
     });
@@ -5921,6 +5924,48 @@ window.CinemaDub = (function () {
   // Preview-only voice source. Deliberately NOT saved: every new project starts on the device voice.
   var voiceSource = 'device';
 
+  // ---- local Piper voice (runs in the browser, preview only)
+  var PIPER_CDN = 'https://unpkg.com/piper-tts-web@1.1.2/dist/';
+  var PIPER_VOICE = 'ar_JO-kareem-medium';
+  var piperEngine = null, piperLoading = null;
+  function piperLoad() {
+    if (piperEngine) return Promise.resolve(piperEngine);
+    if (piperLoading) return piperLoading;
+    piperLoading = import(PIPER_CDN + 'piper-tts-web.js').then(function (P) {
+      piperEngine = new P.PiperWebEngine({
+        onnxRuntime: new P.OnnxWebRuntime({ basePath: PIPER_CDN + 'onnx/' }),
+        phonemizeRuntime: new P.PhonemizeWebRuntime({ basePath: PIPER_CDN + 'piper/' }),
+        voiceProvider: new P.HuggingFaceVoiceProvider()
+      });
+      return piperEngine;
+    });
+    return piperLoading;
+  }
+  function piperSay(l) {
+    return piperLoad().then(function (eng) {
+      var t0 = performance.now();
+      return eng.generate(l.text, PIPER_VOICE, 0).then(function (r) {
+        var ms = Math.round(performance.now() - t0);
+        var blob = r.file instanceof Blob ? r.file : new Blob([r.file]);
+        return new Promise(function (res, rej) {
+          var fr = new FileReader();
+          fr.onload = function () {
+            l.audio = fr.result; l.audioName = 'piper-' + PIPER_VOICE + '.wav'; l.piperMs = ms;
+            var a = new Audio();
+            a.onloadedmetadata = function () {
+              l.audioDur = isFinite(a.duration) ? Math.round(a.duration * 100) / 100 : 0;
+              save(); res({ ms: ms, dur: l.audioDur, bytes: blob.size });
+            };
+            a.onerror = function () { save(); res({ ms: ms, dur: 0, bytes: blob.size }); };
+            a.src = fr.result;
+          };
+          fr.onerror = rej;
+          fr.readAsDataURL(blob);
+        });
+      });
+    });
+  }
+
   function st() {
     if (!C.S.dub) {
       C.S.dub = {
@@ -5929,7 +5974,7 @@ window.CinemaDub = (function () {
           { id: 's1', name: 'متحدث ١', dialect: 'eg', voiceName: '', voiceURI: '', rate: 1, pitch: 1, volume: 1, pause: 0.25 },
           { id: 's2', name: 'متحدث ٢', dialect: 'sa', voiceName: '', voiceURI: '', rate: 1, pitch: 1, volume: 1, pause: 0.25 }
         ],
-        lines: [], plan: [], glossary: '', lastStats: null,
+        lines: [], plan: [], glossary: '', lastStats: null, pool: {},
         mix: { musicName: '', music: '', musicLevel: 0.3, duck: true, voiceLevel: 1, gap: 0.25, targetPeak: 0.891 },
         subs: { useTranslation: false }
       };
@@ -5940,6 +5985,8 @@ window.CinemaDub = (function () {
       if (c.volume == null) c.volume = 1;
       if (c.pause == null) c.pause = 0.25;
     });
+    if (!d.pool) d.pool = {};
+    (d.lines || []).forEach(function (l) { if (l.trimStart == null) l.trimStart = 0; if (l.trimEnd == null) l.trimEnd = 0; });
     if (d.mix.gap == null) d.mix.gap = 0.25;
     if (d.mix.targetPeak == null) d.mix.targetPeak = 0.891;
     return d;
@@ -6021,6 +6068,9 @@ window.CinemaDub = (function () {
           '<div><label class="f">أعلى مستوى مسموح</label><select id="d_peak">' +
             opts([['0.891', '−1 dBFS (موصى)'], ['0.794', '−2 dBFS'], ['1', 'من غير ليمتر']], String(s.mix.targetPeak)) + '</select></div>' +
         '</div>' +
+        (voiceSource === 'local-piper' ? '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">' +
+          '<button class="btn" id="d_piperall">ولّد صوت لكل الأسطر (Piper في المتصفح)</button>' +
+          '<span class="tiny dim" id="d_pipermsg">أول مرة بتحمّل الموديل (حوالي ٦٣ ميجا) + محرّك التشغيل — بعدها بيتخزن في المتصفح.</span></div>' : '') +
         '<div class="row" style="margin-top:12px;gap:6px;flex-wrap:wrap">' +
           '<button class="btn primary" id="d_mix">' + (voiceSource === 'local-piper' ? 'اخلط ونزّل WAV (معاينة)' : 'اخلط ونزّل WAV') + '</button>' +
           '<button class="btn ghost" id="d_srt">نزّل SRT</button>' +
@@ -6066,6 +6116,8 @@ window.CinemaDub = (function () {
           '<td><input type="number" step="0.05" min="0.5" max="1.8" class="in-xs" data-cpitch="' + c.id + '" value="' + c.pitch + '"></td>' +
           '<td><input type="range" min="0" max="150" value="' + Math.round((c.volume == null ? 1 : c.volume) * 100) + '" data-cvol="' + c.id + '" style="width:80px"></td>' +
           '<td><input type="number" step="0.05" min="0" max="3" class="in-xs" data-cpause="' + c.id + '" value="' + (c.pause == null ? 0.25 : c.pause) + '"></td>' +
+          '<td><label class="btn sm ghost" style="cursor:pointer">+ ملفات<input type="file" accept="audio/*" multiple data-pool="' + c.id + '" style="display:none"></label>' +
+            '<div class="tiny dim">' + poolFor(c.id).length + ' ملف</div></td>' +
           '<td class="row" style="gap:4px"><button class="btn sm ghost" data-cplay="' + c.id + '">معاينة</button>' +
           '<button class="btn sm ghost" data-cdel="' + c.id + '">✕</button></td></tr>';
       }).join('') + '</tbody></table>' +
@@ -6095,6 +6147,7 @@ window.CinemaDub = (function () {
     });
   }
 
+  function poolFor(speakerId) { return (st().pool && st().pool[speakerId]) || []; }
   function findCast(id) { return st().cast.filter(function (c) { return c.id === id; })[0]; }
   var opts2 = opts;
 
@@ -6125,7 +6178,14 @@ window.CinemaDub = (function () {
           '<td><textarea class="in-sm" rows="2" data-ltrans="' + l.id + '">' + esc(l.trans || '') + '</textarea></td>' +
           '<td><label class="btn sm ghost" style="cursor:pointer">' + (l.audio ? '✓ ' + esc((l.audioName || 'صوت').slice(0, 12)) : 'ارفع WAV') +
             '<input type="file" accept="audio/*" data-lfile="' + l.id + '" style="display:none"></label>' +
-            '<div class="tiny dim">' + (l.audioDur ? l.audioDur.toFixed(2) + 'ث' : '—') + '</div></td>' +
+            (voiceSource === 'local-piper' ? '<button class="btn sm ghost" data-lgen="' + l.id + '" onclick="CinemaDubUI.gen(\'' + l.id + '\', this)">ولّد Piper</button>' : '') +
+            '<div class="tiny dim">' + (l.audioDur ? l.audioDur.toFixed(2) + 'ث' : '—') +
+              (l.audioDur ? ' → ' + Math.max(0.2, l.audioDur - (l.trimStart || 0) - (l.trimEnd || 0)).toFixed(2) + 'ث بعد القص' : '') + '</div>' +
+            '<div class="row" style="gap:3px;margin-top:3px"><input class="in-xs" type="number" min="0" step="0.05" data-trin="' + l.id + '" value="' + (l.trimStart || 0) + '" title="قص من البداية (ث)">' +
+              '<input class="in-xs" type="number" min="0" step="0.05" data-trout="' + l.id + '" value="' + (l.trimEnd || 0) + '" title="قص من الآخر (ث)"></div>' +
+            (poolFor(l.speaker).length ? '<select data-lpool="' + l.id + '"><option value="">من مكتبة المتحدث…</option>' +
+              poolFor(l.speaker).map(function (f, fi) { return '<option value="' + fi + '">' + esc(f.name.slice(0, 18)) + ' · ' + f.dur.toFixed(1) + 'ث</option>'; }).join('') + '</select>' : '') +
+            '</td>' +
           '<td class="tiny">' + (s.plan[i] ? s.plan[i].start.toFixed(2) + '–' + (s.plan[i].start + s.plan[i].dur).toFixed(2) : '—') +
             (voiceSource === 'local-piper' && l.audio ? '<div class="tiny warn">Piper محلي — تجريبي</div>' : '') + '</td>' +
           '<td><button class="btn sm ghost" data-lplay="' + l.id + '">معاينة</button>' +
@@ -6150,6 +6210,54 @@ window.CinemaDub = (function () {
     C.$$('[data-ldel]').forEach(function (el) {
       el.onclick = function () {
         C.S.dub.lines = st().lines.filter(function (l) { return l.id !== el.dataset.ldel; });
+        save(); renderLines();
+      };
+    });
+    C.$$('[data-pool]').forEach(function (el) {
+      el.onchange = function () {
+        var sp = el.dataset.pool, files = Array.prototype.slice.call(this.files || []);
+        if (!files.length) return;
+        st().pool[sp] = st().pool[sp] || [];
+        var pending = files.length;
+        files.forEach(function (f) {
+          var rd = new FileReader();
+          rd.onload = function () {
+            var a = new Audio();
+            a.onloadedmetadata = function () {
+              st().pool[sp].push({ name: f.name, data: rd.result, dur: isFinite(a.duration) ? Math.round(a.duration * 100) / 100 : 0 });
+              if (--pending === 0) { save(); renderCast(); renderLines(); C.toast('اتضاف ' + files.length + ' ملف لمكتبة ' + findCast(sp).name); }
+            };
+            a.onerror = function () {
+              st().pool[sp].push({ name: f.name, data: rd.result, dur: 0 });
+              if (--pending === 0) { save(); renderCast(); renderLines(); }
+            };
+            a.src = rd.result;
+          };
+          rd.readAsDataURL(f);
+        });
+      };
+    });
+    C.$$('[data-lpool]').forEach(function (el) {
+      el.onchange = function () {
+        var l = findLine(el.dataset.lpool), f = poolFor(l.speaker)[Number(this.value)];
+        if (!f) return;
+        l.audio = f.data; l.audioName = f.name; l.audioDur = f.dur; l.trimStart = 0; l.trimEnd = 0;
+        save(); renderLines(); C.toast('اتحط على السطر: ' + f.name);
+      };
+    });
+    C.$$('[data-trin]').forEach(function (el) {
+      el.onchange = function () {
+        var l = findLine(el.dataset.trin);
+        l.trimStart = Math.max(0, Number(this.value) || 0);
+        if (l.audioDur && l.trimStart + (l.trimEnd || 0) >= l.audioDur) l.trimStart = Math.max(0, l.audioDur - (l.trimEnd || 0) - 0.2);
+        save(); renderLines();
+      };
+    });
+    C.$$('[data-trout]').forEach(function (el) {
+      el.onchange = function () {
+        var l = findLine(el.dataset.trout);
+        l.trimEnd = Math.max(0, Number(this.value) || 0);
+        if (l.audioDur && l.trimStart + l.trimEnd >= l.audioDur) l.trimEnd = Math.max(0, l.audioDur - (l.trimStart || 0) - 0.2);
         save(); renderLines();
       };
     });
@@ -6227,7 +6335,8 @@ window.CinemaDub = (function () {
     var lines = plan.map(function (p) {
       var l = findLine(p.id) || {};
       var c = findCast(l.speaker) || {};
-      return { start: p.start, dur: p.dur, rate: p.rate, audio: l.audio || '', volume: c.volume == null ? 1 : c.volume };
+      return { start: p.start, dur: p.dur, rate: p.rate, audio: l.audio || '', volume: c.volume == null ? 1 : c.volume,
+        trimStart: l.trimStart || 0, trimEnd: l.trimEnd || 0 };
     }).filter(function (l) { return l.audio; });
     if (!lines.length) return Promise.reject(new Error('مفيش ملفات صوت على الأسطر'));
     var dur = Math.max(s.duration, plan[plan.length - 1].start + plan[plan.length - 1].dur) + 0.3;
@@ -6299,6 +6408,28 @@ window.CinemaDub = (function () {
     };
     if ((el = $('#d_gap'))) el.onchange = function () { s.mix.gap = Math.max(0, Number(this.value) || 0); save(); replan(); };
     if ((el = $('#d_peak'))) el.onchange = function () { s.mix.targetPeak = Number(this.value) || 0.891; save(); };
+    if ((el = $('#d_piperall'))) el.onclick = function () {
+      var s2 = st(), msg = $('#d_pipermsg'), btn = this;
+      var todo = s2.lines.filter(function (l) { return l.text && !l.audio; });
+      if (!todo.length) { C.toast('كل الأسطر عندها صوت'); return; }
+      btn.disabled = true;
+      var done = 0, t0 = performance.now();
+      (function next() {
+        if (done >= todo.length) {
+          btn.disabled = false;
+          if (msg) msg.textContent = 'خلص: ' + todo.length + ' سطر في ' + ((performance.now() - t0) / 1000).toFixed(1) + 'ث.';
+          renderLines();
+          C.toast('اتولّد ' + todo.length + ' سطر');
+          return;
+        }
+        if (msg) msg.textContent = 'بيولّد سطر ' + (done + 1) + ' من ' + todo.length + '…';
+        piperSay(todo[done]).then(function () { done++; next(); })
+          .catch(function (e) {
+            btn.disabled = false;
+            if (msg) msg.textContent = 'وقف عند سطر ' + (done + 1) + ': ' + String((e && e.message) || e).slice(0, 100);
+          });
+      })();
+    };
     if ((el = $('#d_mix'))) el.onclick = function () {
       var chip = $('#d_mixstate');
       if (chip) chip.textContent = 'بيخلط…';
@@ -6360,7 +6491,20 @@ window.CinemaDub = (function () {
     }
   };
 
-  window.CinemaDubUI = { render: render, mixNow: mixNow, state: st, replan: replan };
+  function genLine(id, btn) {
+    window.__genCalls = (window.__genCalls || 0) + 1;
+    var l = findLine(id);
+    if (!l || !l.text) { C.toast('اكتب نص السطر الأول'); return; }
+    if (btn) { btn.disabled = true; btn.textContent = 'بيولّد…'; }
+    piperSay(l).then(function (r) {
+      renderLines();
+      C.toast('اتولّد في ' + (r.ms / 1000).toFixed(1) + 'ث · ' + r.dur + 'ث صوت');
+    }).catch(function (e) {
+      if (btn) { btn.disabled = false; btn.textContent = 'ولّد Piper'; }
+      C.toast('التوليد وقف: ' + String((e && e.message) || e).slice(0, 80));
+    });
+  }
+  window.CinemaDubUI = { render: render, mixNow: mixNow, state: st, replan: replan, piperSay: piperSay, piperLoad: piperLoad, gen: genLine };
 })();
 
 </script>
