@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CINEMA — تطبيق الأندرويد</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; background:#0B0B12; color:#F2F2F7; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 32px 20px 56px; }
+  .top { display:flex; align-items:center; gap:16px; }
+  .top img { width:84px; height:84px; border-radius:20px; }
+  h1 { font-size:26px; margin:0 0 4px; }
+  .sub { color:#A0A0B0; font-size:14px; margin:0; }
+  .card { background:#15151F; border:1px solid #24243A; border-radius:16px; padding:18px 18px; margin-top:20px; }
+  .dl { display:block; text-align:center; background:#F5C542; color:#15151F; font-weight:700; text-decoration:none; padding:15px 18px; border-radius:12px; font-size:17px; margin-top:20px; }
+  .meta { color:#A0A0B0; font-size:13px; text-align:center; margin-top:10px; }
+  h2 { font-size:17px; margin:0 0 10px; }
+  ol { margin:0; padding-inline-start:20px; line-height:1.9; font-size:15px; }
+  ul { margin:0; padding-inline-start:20px; line-height:1.9; font-size:15px; }
+  .ok { color:#6EE7A8; }
+  .warn { color:#F5C542; }
+  a { color:#8FB8FF; }
+  code { background:#0B0B12; padding:1px 5px; border-radius:5px; font-size:13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <img src="cinema-icon.png" alt="CINEMA">
+    <div>
+      <h1>CINEMA</h1>
+      <p class="sub">تطبيق أندرويد لاستوديو CINEMA — نفس الموقع جوه تطبيق</p>
+    </div>
+  </div>
+
+  <a class="dl" href="CINEMA.apk" download>تحميل CINEMA.apk</a>
+  <p class="meta">الحجم 45 كيلوبايت · أندرويد 5.0 وأحدث · الإصدار 1.0</p>
+
+  <div class="card">
+    <h2>خطوات التركيب</h2>
+    <ol>
+      <li>نزّل ملف <code>CINEMA.apk</code> من الزر اللي فوق.</li>
+      <li>افتح الملف من الإشعار أو من مجلد <b>Download</b>.</li>
+      <li>لو ظهر تحذير «التثبيت من مصدر غير معروف»، دوس <b>الإعدادات</b> وفعّل السماح للمتصفح أو مدير الملفات اللي بتفتح بيه.</li>
+      <li>دوس <b>تثبيت</b> ثم <b>فتح</b>.</li>
+      <li>أول مرة تستخدم الكاميرا أو المايك هيسأل على الصلاحية، اقبلها.</li>
+    </ol>
+  </div>
+
+  <div class="card">
+    <h2>إيه اللي شغال جوه التطبيق</h2>
+    <ul>
+      <li class="ok">كل شاشات الموقع وأدواته الـ17.</li>
+      <li class="ok">تخزين المشاريع والصور والأصوات على الجهاز (IndexedDB).</li>
+      <li class="ok">تسجيل الصوت من المايك، ورفع ملفات (WAV/صور/فيديو) من الموبايل.</li>
+      <li class="ok">التصدير (WebM / WAV / SRT / JSON / حزمة FFmpeg) بيتحفظ في <code>Download/CINEMA</code>.</li>
+      <li class="warn">تصدير MP4 النهائي لسه محتاج FFmpeg على كمبيوتر (زي الموقع بالظبط).</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h2>ملاحظة أمانة</h2>
+    <p style="font-size:14px;line-height:1.8;margin:0;color:#C8C8D4">
+      التطبيق ده غلاف حوالين نفس الموقع، مش نسخة أوفلاين: محتاج إنترنت، وأي تحديث للموقع بيظهر فيه على طول.
+      التطبيق متوقّع على أندرويد بإمضاء رقمية، لكن ما اتجربش على موبايل حقيقي قبل التسليم — أول تشغيل عندك هو الاختبار الحقيقي.
+    </p>
+  </div>
+
+  <p style="margin-top:24px;text-align:center"><a href="./">افتح نسخة المتصفح</a></p>
+</div>
+</body>
+</html>
