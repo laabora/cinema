@@ -3413,6 +3413,8 @@ window.CinemaScore = (function () {
       desc: 'موسيقى وأجواء بتتولّد بـWeb Audio (تشويق/دراما/أكشن/ملحمي/حزين/هادئ)، مطابقة لكل مشهد، ducking تحت الكلام، ماسترنج، WAV.', st: 'ok', stTxt: 'شغال' },
     { id: 'shorts', name: 'مولّد الشورتس', ic: '⚡', format: 'shorts', style: 'reels', duration: 30, aspect: '9:16',
       desc: 'ارفع فيديو طويل، نلاقي قمم الصوت، ونقطّع مقاطع عمودية بترجمة.', st: 'ok', stTxt: 'شغال' },
+    { id: 'package', name: 'حزمة المشروع', ic: '📦', format: 'shorts', style: 'neutral', duration: 30, aspect: '16:9',
+      desc: 'تصدير مشروع كامل في ملف واحد بالصور والأصوات، واستيراده على أي جهاز من غير فقدان.', st: 'ok', stTxt: 'شغال' },
     { id: 'script', name: 'كاتب السيناريو', ic: '📝', format: 'cine', style: 'neutral', duration: 60, aspect: '16:9',
       desc: 'محرك يبني حبكة وشخصيات وحوار من مكوّنات كبيرة، ومخزون دايم يرفض أي فكرة قريبة من قديمة تلقائي.', st: 'ok', stTxt: 'شغال' },
     { id: 'prompt', name: 'البرومبتر وتعليق الصوت', ic: '🗣', format: 'shorts', style: 'neutral', duration: 30, aspect: '16:9',
@@ -3523,6 +3525,7 @@ window.CinemaScore = (function () {
     if (id === 'long') { go('#/long'); return; }
     if (id === 'fd') { go('#/fd'); return; }
     if (id === 'shorts') { go('#/shorts'); return; }
+    if (id === 'package') { go('#/package'); return; }
     if (id === 'script') { go('#/script'); return; }
     if (id === 'prompt') { go('#/prompt'); return; }
     if (id === 'repair') { go('#/repair'); return; }
@@ -8360,6 +8363,33 @@ window.CinemaRepair = (function () {
   var rec = null, chunks = [], recStream = null;
   var prompter = null;   // {raf, offset, speed, startedAt, offsetAtStart, playing, total, height}
 
+  // Arabic typography: ASCII punctuation next to Arabic letters sits on the wrong
+  // side and reads as a Latin glyph. Normalise it to ، ؛ ؟ and … before display.
+  var AR = /[\u0600-\u06FF]/;
+  function normalizeAr(txt) {
+    var t = String(txt == null ? '' : txt);
+    t = t.replace(/\.\.\./g, '…');
+    var out = '';
+    for (var i = 0; i < t.length; i++) {
+      var ch = t[i];
+      var prev = out.length ? out[out.length - 1] : '';
+      var next = t[i + 1] || '';
+      var nearArabic = AR.test(prev) || AR.test(next);
+      if (nearArabic) {
+        if (ch === ',') ch = '،';
+        else if (ch === ';') ch = '؛';
+        else if (ch === '?') ch = '؟';
+        else if (ch === '(') ch = '(';
+      }
+      // a space before Arabic punctuation is a typing habit, not a style
+      if ((ch === '،' || ch === '؛' || ch === '؟' || ch === '…' || ch === '.') && out.slice(-1) === ' ') {
+        out = out.slice(0, -1);
+      }
+      out += ch;
+    }
+    return out;
+  }
+
   function words(txt) {
     return (String(txt).match(/[^\s]+/g) || []).length;
   }
@@ -8413,7 +8443,7 @@ window.CinemaRepair = (function () {
     updateInfo();
     txt.oninput = updateInfo;
     $('#p_split').onclick = function () {
-      var t = txt.value.replace(/([.!؟?])\s+/g, '$1\n');
+      var t = normalizeAr(txt.value).replace(/([.!؟?])\s+/g, '$1\n');
       txt.value = t; updateInfo();
     };
     $('#p_clear').onclick = function () { txt.value = ''; updateInfo(); };
@@ -8455,7 +8485,7 @@ window.CinemaRepair = (function () {
       '<div id="pr_scroll" style="flex:1 1 auto;overflow:hidden;position:relative">' +
         '<div id="pr_text" style="position:absolute;inset-inline:0;top:0;padding:40vh 24px 60vh;font-size:' + font + 'px;line-height:1.7;font-weight:600;text-align:center;' +
           (mirror ? 'transform:scaleX(-1);' : '') + '">' +
-          lines(txt).map(function (l) { return '<p style="margin:0 0 0.9em">' + esc(l) + '</p>'; }).join('') +
+          lines(normalizeAr(txt)).map(function (l) { return '<p dir="rtl" style="margin:0 0 0.9em;unicode-bidi:plaintext;text-align:center">' + esc(l) + '</p>'; }).join('') +
         '</div>' +
         '<div style="position:absolute;top:40vh;inset-inline:0;height:0;border-top:2px dashed rgba(245,197,66,.35);pointer-events:none"></div>' +
       '</div>' +
@@ -8633,6 +8663,7 @@ window.CinemaRepair = (function () {
   C.routes.prompt = function (view) { render(view); };
   window.CinemaPromptUI = {
     render: render,
+    normalizeAr: normalizeAr,
     planDuration: planDuration,
     pxPerSecond: pxPerSecond,
     getTakes: function () { return takes; }
@@ -9064,6 +9095,208 @@ window.CinemaRepair = (function () {
 
   C.routes.library = function (view) { render(view); };
   window.CinemaLibraryUI = { render: render, collect: collect };
+})();
+
+/* ---- app_package.js ---- */
+/* CINEMA v7 — project package (route #/package).
+   New capability: a project leaves the browser as one portable file (scenes,
+   plan, timeline, captions and the actual media) and comes back on any device. */
+(function () {
+  'use strict';
+  var C = window.CINEMA;
+  var $ = C.$, esc = C.esc, bytes = C.bytes;
+  var FORMAT = 'cinema-project';
+  var VERSION = 1;
+
+  function render(view) {
+    C.setCrumb('حزمة المشروع');
+    view.innerHTML =
+      '<h1>حزمة المشروع</h1>' +
+      '<p class="muted" style="margin-top:6px">تصدير مشروع كامل في ملف واحد — المشاهد والخطة والتايم لاين والترجمة والصور والأصوات — واستيراده على أي جهاز أو متصفح تاني من غير ما يضيع حاجة.</p>' +
+
+      '<div class="card" style="margin-top:14px"><h3>١) تصدير</h3>' +
+        '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap;align-items:flex-end">' +
+          '<div class="grow"><label class="f">المشروع</label><select id="pk_sel"></select></div>' +
+          '<button class="btn primary" id="pk_exp">نزّل حزمة .cinema.json</button>' +
+          '<button class="btn ghost" id="pk_expall">نزّل كل المشاريع</button>' +
+        '</div>' +
+        '<div class="tiny dim" id="pk_info" style="margin-top:8px">—</div></div>' +
+
+      '<div class="card"><h3>٢) استيراد</h3>' +
+        '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap;align-items:flex-end">' +
+          '<div><label class="f">ملف الحزمة</label><input type="file" id="pk_file" accept=".json,application/json"></div>' +
+          '<span class="tiny dim" id="pk_msg">—</span></div>' +
+        '<p class="tiny dim" style="margin-top:10px">الاستيراد بيضيف المشروع كنسخة جديدة (مش بيلمس المشاريع الموجودة)، والصور والأصوات بترجع للتخزين المحلي زي ما كانت.</p></div>' +
+
+      '<div class="card"><h3>٣) المشاريع المحلية</h3><div id="pk_list" style="margin-top:10px"></div></div>';
+
+    fillProjects();
+    $('#pk_exp').onclick = exportOne;
+    $('#pk_expall').onclick = exportAll;
+    $('#pk_file').onchange = function () {
+      var f = this.files && this.files[0];
+      if (f) importFile(f);
+      this.value = '';
+    };
+  }
+
+  function fillProjects() {
+    var ps = C.S.projects || [];
+    var sel = $('#pk_sel');
+    var list = $('#pk_list');
+    if (!ps.length) {
+      sel.innerHTML = '<option value="">مفيش مشاريع</option>';
+      list.innerHTML = '<p class="muted tiny">مفيش مشاريع محفوظة. ابدأ من <a href="#/tools">الأدوات</a>.</p>';
+      $('#pk_info').textContent = '—';
+      return;
+    }
+    sel.innerHTML = ps.map(function (p) {
+      return '<option value="' + p.id + '">' + esc(p.name || p.topic || 'بدون اسم') + '</option>';
+    }).join('');
+    sel.onchange = updateInfo;
+    updateInfo();
+    list.innerHTML = '<table><thead><tr><th>المشروع</th><th>مشاهد</th><th>صور/أصوات</th><th>آخر تعديل</th><th></th></tr></thead><tbody>' +
+      ps.map(function (p) {
+        var media = mediaCount(p);
+        return '<tr><td class="tiny"><b>' + esc(p.name || p.topic || 'بدون اسم') + '</b></td>' +
+          '<td>' + (p.scenes || []).length + '</td><td class="ltr tiny">' + media + '</td>' +
+          '<td class="tiny">' + C.when(p.updatedAt) + '</td>' +
+          '<td><button class="btn ghost sm" data-ex="' + p.id + '">حزمة</button></td></tr>';
+      }).join('') + '</tbody></table>';
+    C.$$('[data-ex]', list).forEach(function (b) {
+      b.onclick = function () { exportProject(C.findProject(b.dataset.ex)); };
+    });
+  }
+
+  function mediaCount(p) {
+    var n = 0;
+    (p.scenes || []).forEach(function (s) { if (s.imageRef || s.image) n++; if (s.voiceRef || s.voice) n++; });
+    ((p.tl && p.tl.tracks) || []).forEach(function (t) {
+      (t.clips || []).forEach(function (c) { if (c.srcRef || c.src) n++; });
+    });
+    if (p.audio && (p.audio.musicRef || p.audio.music)) n++;
+    return n;
+  }
+
+  function updateInfo() {
+    var p = C.findProject($('#pk_sel').value);
+    if (!p) { $('#pk_info').textContent = '—'; return; }
+    var approx = JSON.stringify(p).length;
+    $('#pk_info').textContent = 'حجم تقديري: ' + bytes(approx) + ' · ' + mediaCount(p) + ' ملف وسائط هيتضمّن';
+  }
+
+  // replace media refs with the actual data URLs so the file is self-contained
+  function packProject(p) {
+    var copy = JSON.parse(JSON.stringify(p));
+    var jobs = [];
+    function grab(ref, setter) {
+      if (!ref) return;
+      jobs.push(C.assetGet(ref).then(function (v) { if (v) setter(v); }));
+    }
+    (copy.scenes || []).forEach(function (sc) {
+      if (sc.imageRef) { var r1 = sc.imageRef; grab(r1, function (v) { sc.image = v; sc.imageRef = ''; }); }
+      if (sc.voiceRef) { var r2 = sc.voiceRef; grab(r2, function (v) { sc.voice = v; sc.voiceRef = ''; }); }
+    });
+    ((copy.tl && copy.tl.tracks) || []).forEach(function (t) {
+      (t.clips || []).forEach(function (c) {
+        if (c.srcRef) { var r3 = c.srcRef; grab(r3, function (v) { c.src = v; c.srcRef = ''; }); }
+      });
+    });
+    if (copy.audio && copy.audio.musicRef) { var r4 = copy.audio.musicRef; grab(r4, function (v) { copy.audio.music = v; copy.audio.musicRef = ''; }); }
+    return Promise.all(jobs).then(function () { return copy; });
+  }
+
+  function exportOne() {
+    var p = C.findProject($('#pk_sel').value);
+    if (!p) { C.toast('اختار مشروع'); return; }
+    exportProject(p);
+  }
+
+  function exportProject(p) {
+    if (!p) { C.toast('المشروع مش موجود'); return; }
+    C.setStatus('بنجهّز الحزمة…');
+    packProject(p).then(function (full) {
+      var bundle = { format: FORMAT, version: VERSION, exportedAt: new Date().toISOString(), app: 'CINEMA', project: full };
+      var blob = new Blob([JSON.stringify(bundle)], { type: 'application/json' });
+      C.download((p.name || 'project').replace(/[\\/:*?"<>|]/g, '-') + '.cinema.json', blob);
+      C.setStatus('جاهز');
+      C.toast('الحزمة جاهزة: ' + bytes(blob.size));
+    }).catch(function (e) { C.setStatus('خطأ'); C.toast('فشل التصدير: ' + String(e && e.message || e).slice(0, 60)); });
+  }
+
+  function exportAll() {
+    var ps = C.S.projects || [];
+    if (!ps.length) { C.toast('مفيش مشاريع'); return; }
+    Promise.all(ps.map(packProject)).then(function (fulls) {
+      var bundle = { format: FORMAT + '-all', version: VERSION, exportedAt: new Date().toISOString(), projects: fulls };
+      C.download('cinema-all-projects.cinema.json', new Blob([JSON.stringify(bundle)], { type: 'application/json' }));
+      C.toast('كل المشاريع في ملف واحد (' + ps.length + ')');
+    });
+  }
+
+  function importFile(file) {
+    $('#pk_msg').textContent = 'بيقرأ الملف…';
+    var fr = new FileReader();
+    fr.onload = function () {
+      var data;
+      try { data = JSON.parse(fr.result); } catch (e) { $('#pk_msg').textContent = 'الملف مش JSON صالح'; return; }
+      var incoming = [];
+      if (data && data.format === FORMAT && data.project) incoming = [data.project];
+      else if (data && data.format === FORMAT + '-all' && data.projects) incoming = data.projects;
+      else { $('#pk_msg').textContent = 'الملف ده مش حزمة CINEMA'; return; }
+
+      var added = 0;
+      var jobs = incoming.map(function (p) {
+        return restoreMedia(p).then(function (restored) {
+          restored.id = C.uid('prj');
+          restored.name = (restored.name || 'مشروع') + ' (مستورد)';
+          restored.updatedAt = new Date().toISOString();
+          restored.exports = [];
+          C.upsert(restored);
+          added++;
+        });
+      });
+      Promise.all(jobs).then(function () {
+        C.save();
+        fillProjects();
+        $('#pk_msg').textContent = 'اتضاف ' + added + ' مشروع';
+        C.toast('الاستيراد خلص: ' + added + ' مشروع');
+      }).catch(function (e) {
+        $('#pk_msg').textContent = 'فشل: ' + String(e && e.message || e).slice(0, 60);
+      });
+    };
+    fr.onerror = function () { $('#pk_msg').textContent = 'مش قادر أقرأ الملف'; };
+    fr.readAsText(file);
+  }
+
+  // put inline media back into IndexedDB and re-point the refs
+  function restoreMedia(p) {
+    var copy = JSON.parse(JSON.stringify(p));
+    var jobs = [];
+    function store(val, kind, slot) {
+      if (!val) return;
+      var key = 'media:' + copy.id + ':' + kind + ':' + slot;
+      jobs.push(C.assetPut(key, val));
+      return key;
+    }
+    (copy.scenes || []).forEach(function (sc, i) {
+      if (sc.image) { var k = store(sc.image, 'img', i); if (k) { sc.imageRef = k; sc.image = ''; } }
+      if (sc.voice) { var k2 = store(sc.voice, 'voice', i); if (k2) { sc.voiceRef = k2; sc.voice = ''; } }
+    });
+    ((copy.tl && copy.tl.tracks) || []).forEach(function (t) {
+      (t.clips || []).forEach(function (c, i) {
+        if (c.src) { var k3 = store(c.src, 'clip', t.id + ':' + i); if (k3) { c.srcRef = k3; c.src = ''; } }
+      });
+    });
+    if (copy.audio && copy.audio.music) {
+      var k4 = store(copy.audio.music, 'music', 'a2');
+      if (k4) { copy.audio.musicRef = k4; copy.audio.music = ''; }
+    }
+    return Promise.all(jobs).then(function () { return copy; });
+  }
+
+  C.routes.package = function (view) { render(view); };
+  window.CinemaPackageUI = { render: render, packProject: packProject, restoreMedia: restoreMedia };
 })();
 
 </script>
