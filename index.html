@@ -3250,6 +3250,24 @@ window.CinemaScore = (function () {
   function assetPut(k, v) { return db().then(function (d) { return new Promise(function (res, rej) { var t = d.transaction('assets', 'readwrite'); t.objectStore('assets').put(v, k); t.oncomplete = res; t.onerror = function () { rej(t.error); }; }); }); }
   function assetGet(k) { return db().then(function (d) { return new Promise(function (res, rej) { var t = d.transaction('assets', 'readonly'); var r = t.objectStore('assets').get(k); r.onsuccess = function () { res(r.result); }; r.onerror = function () { rej(r.error); }; }); }); }
   function assetDel(k) { return db().then(function (d) { return new Promise(function (res) { var t = d.transaction('assets', 'readwrite'); t.objectStore('assets').delete(k); t.oncomplete = res; }); }); }
+  function assetList() {
+    return db().then(function (d) {
+      return new Promise(function (res, rej) {
+        var t = d.transaction('assets', 'readonly');
+        var r = t.objectStore('assets').openCursor();
+        var out = [];
+        r.onsuccess = function () {
+          var c = r.result;
+          if (c) {
+            var v = c.value;
+            out.push({ key: c.key, size: typeof v === 'string' ? v.length : 0, type: typeof v === 'string' ? (v.slice(0, 30).indexOf('data:image') === 0 ? 'image' : v.slice(0, 30).indexOf('data:audio') === 0 ? 'audio' : 'other') : 'other' });
+            c.continue();
+          } else res(out);
+        };
+        r.onerror = function () { rej(r.error); };
+      });
+    });
+  }
 
   // ---------------- UI helpers ----------------
   function toast(msg, ms) {
@@ -3395,6 +3413,14 @@ window.CinemaScore = (function () {
       desc: 'موسيقى وأجواء بتتولّد بـWeb Audio (تشويق/دراما/أكشن/ملحمي/حزين/هادئ)، مطابقة لكل مشهد، ducking تحت الكلام، ماسترنج، WAV.', st: 'ok', stTxt: 'شغال' },
     { id: 'shorts', name: 'مولّد الشورتس', ic: '⚡', format: 'shorts', style: 'reels', duration: 30, aspect: '9:16',
       desc: 'ارفع فيديو طويل، نلاقي قمم الصوت، ونقطّع مقاطع عمودية بترجمة.', st: 'ok', stTxt: 'شغال' },
+    { id: 'script', name: 'كاتب السيناريو', ic: '📝', format: 'cine', style: 'neutral', duration: 60, aspect: '16:9',
+      desc: 'محرك يبني حبكة وشخصيات وحوار من مكوّنات كبيرة، ومخزون دايم يرفض أي فكرة قريبة من قديمة تلقائي.', st: 'ok', stTxt: 'شغال' },
+    { id: 'prompt', name: 'البرومبتر وتعليق الصوت', ic: '🗣', format: 'shorts', style: 'neutral', duration: 30, aspect: '16:9',
+      desc: 'سكربت بيتحرّك بسرعة كلامك على الشاشة، وتسجيل تعليق من المايك بتكرارات، تحويل WAV، وتحطّه على التايم لاين.', st: 'ok', stTxt: 'شغال' },
+    { id: 'repair', name: 'معمل ترميم الصوت', ic: '🩺', format: 'shorts', style: 'neutral', duration: 30, aspect: '16:9',
+      desc: 'يصلّح تسجيل موجود: طنين ٥٠/٦٠ هرتز، هسيس وبوابة ضوضاء، سيبيلانس، EQ وضغط، بقياسات قبل/بعد.', st: 'ok', stTxt: 'شغال' },
+    { id: 'library', name: 'مكتبة الوسائط', ic: '🗂', format: 'shorts', style: 'neutral', duration: 30, aspect: '16:9',
+      desc: 'كل صورة وصوت ومقطع في كل المشاريع في مكان واحد: بحث، وسوم، معاينة، تنزيل وحذف آمن.', st: 'ok', stTxt: 'شغال' },
     { id: '4k', name: 'تصدير 4K', ic: '4K', format: 'cine', style: 'hollywood', duration: 60, aspect: '16:9',
       desc: 'التصدير 4K محتاج رندر على سيرفر أو جهاز قوي — مش متاح من المتصفح.', st: 'paid', stTxt: 'محتاج مزوّد' }
   ];
@@ -3497,6 +3523,10 @@ window.CinemaScore = (function () {
     if (id === 'long') { go('#/long'); return; }
     if (id === 'fd') { go('#/fd'); return; }
     if (id === 'shorts') { go('#/shorts'); return; }
+    if (id === 'script') { go('#/script'); return; }
+    if (id === 'prompt') { go('#/prompt'); return; }
+    if (id === 'repair') { go('#/repair'); return; }
+    if (id === 'library') { go('#/library'); return; }
     if (id === 'voice') { go('#/voice'); return; }
     var p = blankProject(id);
     p.name = '';
@@ -3603,7 +3633,7 @@ window.CinemaScore = (function () {
     load: load, save: save, upsert: upsert, findProject: findProject, blankProject: blankProject,
     rehydrate: rehydrate, storageInfo: storageInfo,
     snapshot: snapshot, addExport: addExport, toast: toast, modal: modal, closeModal: closeModal,
-    download: download, zip: zip, assetPut: assetPut, assetGet: assetGet, assetDel: assetDel,
+    download: download, zip: zip, assetPut: assetPut, assetGet: assetGet, assetDel: assetDel, assetList: assetList,
     go: go, render: render, routes: routes, setCrumb: setCrumb, setStatus: setStatus,
     TOOLS: TOOLS, openTool: openTool, toolCard: toolCard, renderRecent: renderRecent
   };
@@ -7589,6 +7619,1451 @@ window.CinemaScore = (function () {
   // take over the old single-clip screen: one factory, no duplicate
   C.routes.shorts = function (view) { render(view); };
   window.CinemaShorts = { render: render, state: state };
+})();
+
+/* ---- script.js ---- */
+/* CINEMA v7 — script engine (procedural, no network, no LLM).
+   Builds plots, characters and dialogue by constraint assembly over large
+   component banks, then refuses any idea too close to the permanent idea
+   inventory. Everything runs in the browser. */
+window.CinemaScript = (function () {
+  'use strict';
+
+  var INV_KEY = 'cinema6.ideas.v1';
+
+  // ---------------- banks ----------------
+  var ENGINES = [
+    { id: 'heist', name: 'سرقة', want: 'يسترجع حاجة اتسرقت منه', beats: ['تخطيط', 'اختراق', 'خيانة الشريك', 'المواجهة الأخيرة'] },
+    { id: 'mystery', name: 'لغز', want: 'يعرف الحقيقة قبل ما يدفع التمن', beats: ['جريمة أولى', 'دليل كاذب', 'شاهد مفقود', 'كشف الحقيقة'] },
+    { id: 'revenge', name: 'انتقام', want: 'يوصل لللي ظلمه', beats: ['الظلم', 'التحوّل', 'الفخ', 'الحساب'] },
+    { id: 'survival', name: 'نجاة', want: 'يخرج حي بمن معه', beats: ['الانقطاع', 'العدّ التنازلي', 'خسارة', 'الخروج'] },
+    { id: 'rise', name: 'صعود', want: 'يثبت نفسه في مجال صعب', beats: ['الفرصة', 'السقوط', 'الاختيار', 'النجاح المشروط'] },
+    { id: 'family', name: 'عائلة', want: 'يرجّع بيته زي ما كان', beats: ['الشرخ', 'الوصية', 'المواجهة', 'الصلح الناقص'] },
+    { id: 'scifi', name: 'خيال علمي', want: 'يفهم حاجة أكبر منه', beats: ['الإشارة', 'الاختراق', 'الثمن', 'القرار'] },
+    { id: 'folk', name: 'حكاية شعبية', want: 'يفكّ لعنة أو دين قديم', beats: ['النذر', 'الاختبار', 'الخيانة', 'الوفاء'] },
+    { id: 'work', name: 'شغل ومكتب', want: 'ينجو من قرار فوق راسه', beats: ['القرار الغلط', 'التغطية', 'الابتزاز', 'الاستقالة أو الانتصار'] },
+    { id: 'road', name: 'طريق', want: 'يوصل مكان قبل فوات الأوان', beats: ['الانطلاق', 'الانحراف', 'الرفيق الغلط', 'الوصول'] }
+  ];
+
+  var PROTA = [
+    { n: 'سليم', flaw: 'بيسكت لحد ما الفرصة تفوت', want: 'يرجّع اسم أبوه', secret: 'بيموّل حاجة مش شريفة' },
+    { n: 'نور', flaw: 'بتثق في الناس بسرعة', want: 'تثبت إنها مش نسخة من أمها', secret: 'بتشيل ورقة مزوّرة' },
+    { n: 'حسن', flaw: 'بيرد بالعاطفة مش بالعقل', want: 'يفتح ورشة باسمه', secret: 'عنده دين لواحد خطر' },
+    { n: 'مريم', flaw: 'بتخاف تتكلم قدام الكل', want: 'تخرج من البيت اللي اتحبست فيه', secret: 'بتسمع كل حاجة من ورا الباب' },
+    { n: 'كريم', flaw: 'بيضحّي بحد تاني عشان ينجح', want: 'يبقى الأول مرة واحدة', secret: 'زوّر شهادة' },
+    { n: 'ياسمين', flaw: 'بتختار الصح المتأخر', want: 'تفتح ملف مقفول', secret: 'أبوها طرف في الملف' },
+    { n: 'طه', flaw: 'بيحسب كل حاجة بالفلوس', want: 'يسدّد دين العيلة', secret: 'باع حاجة مش بتاعته' },
+    { n: 'سلمى', flaw: 'بتوعد ومبتكمّلش', want: 'تصلّح غلطة قديمة', secret: 'هي اللي بلّغت زمان' },
+    { n: 'أمين', flaw: 'بيخاف يخسر مكانه', want: 'يرجّع بنته للبيت', secret: 'وقّع ورقة ضده' },
+    { n: 'هند', flaw: 'بتدير كل حاجة لوحدها', want: 'تسلّم الشغل لحد يستاهل', secret: 'مريضة ومخبية' },
+    { n: 'رفعت', flaw: 'بيصدّق إنه أذكى من الكل', want: 'يكسب القضية الوحيدة اللي خسرها', secret: 'شاهد الزور كان منه' },
+    { n: 'لمياء', flaw: 'بتهرب من المواجهة', want: 'ترجّع ابنها من غير محاكمة', secret: 'هي اللي كتبت الرسالة' },
+    { n: 'عز', flaw: 'بيراهن على الحظ', want: 'يسيب الحارة بكرامة', secret: 'معاه مفتاح مش بتاعه' },
+    { n: 'فاطمة', flaw: 'بتسامح بزيادة', want: 'تحافظ على البيت متماسك', secret: 'خبت الفلوس' },
+    { n: 'جاد', flaw: 'بيقسو عشان يحمي', want: 'يعتذر للي زعله', secret: 'عنده أخ مش معروف' },
+    { n: 'ريم', flaw: 'بتفضّل الفوز على الحق', want: 'تثبت إن الحساب مبيغلطش', secret: 'أخذت حق حد تاني' }
+  ];
+
+  var ANTA = [
+    { n: 'سليمان بك', role: 'رجل أعمال بيشتري الذمم' },
+    { n: 'العم ناجي', role: 'تاجر قديم بيحكم بالخوف' },
+    { n: 'دكتورة هالة', role: 'مديرة مستشفى بتحسب الأرواح بالأرقام' },
+    { n: 'شاكر', role: 'ضابط سابق بيبيع المعلومات' },
+    { n: 'الحاجة زينب', role: 'صاحبة البيت اللي كل حاجة بتحصل فيه' },
+    { n: 'مستر ديفيد', role: 'مستثمر أجنبي بيغطي على كل حاجة بالقانون' },
+    { n: 'أبو رامي', role: 'شيخ الحارة اللي بيمشي بالعرف' },
+    { n: 'سناء', role: 'صحفية بتبيع القصص لأعلى سعر' },
+    { n: 'الكونسل', role: 'وسيط بيحرّك الناس من غير ما يتوسخ' },
+    { n: 'المعلّم فتحي', role: 'صاحب الورشة اللي بيحتكر الرزق' }
+  ];
+
+  var SETTINGS = [
+    'حارة ضيقة في مدينة ساحلية', 'مستشفى حكومي بالليل', 'مبنى مكاتب فاضي بعد الانفجار',
+    'قطار ريفي متأخر', 'ورشة نجارة قديمة', 'فندق على طريق صحراوي',
+    'سوق جملة قبل الفجر', 'استوديو تصوير مهجور', 'بيت عيلة فيه تلات أجيال',
+    'كوبري تحت الإنشاء', 'مخزن ميناء', 'مدرسة حكومية بعد اليوم الدراسي',
+    'شقة في الدور الأخير', 'محطة بنزين على الحدود', 'مقهى بلدي ورا المحطة'
+  ];
+
+  var THEMES = ['الثمن اللي بندفعه في السر', 'الكرامة أرخص وأغلى حاجة', 'اللي بيتكتب بالدم بيتقري بالدم', 'الأمانة مش بتتورث', 'الحقيقة بتطلع لوحدها', 'البيت مش حيطان', 'الفوز اللي بيخسّرك نفسك', 'الخوف بيشبه الحرص', 'اللي بيسكت بيوافق', 'الشفقة نوع من التكبر'];
+
+  var TONES = ['مشحون', 'بارد', 'دافي', 'ساخر'];
+
+  var PROPS = ['مفتاح قديم', 'شريط كاسيت', 'دفتر حسابات', 'تليفون مكسور', 'وصية مكتوبة بخط مش مفهوم', 'صورة فيها وش متشال', 'خاتم مش بتاعه', 'شنطة ملفات', 'تذكرة قطار مستعملة', 'عقد إيجار منتهي'];
+
+  var BEAT_TPL = {
+    hook: ['قبل ما النور يقطع، {P} كان لسه بيحسب اللي جاي.', 'الشارع كان هادي زيادة عن اللزوم، و{P} عارف إن الهدوء مش من صالحه.', 'كل حاجة كانت في مكانها، وده اللي خلّى {P} يخاف.'],
+    inciting: ['لقى {PROP} في مكان مستحيل يكون فيه، وفهم إن حد سبقه.', 'وصلت رسالة مكتوب فيها اسمه وحاجة واحدة يعرفها هو بس.', 'شاف {A} بيتكلم مع الشخص اللي كان المفروض ميت.'],
+    debate: ['{P} قرر يمشي في الطريق ده رغم إنه عارف إنه مش راجع زي ما طلع.', 'قال لنفسه: مش هسأل تاني، هعمل. وبعدها بساعة سأل.', '{P} حاول يقنع نفسه إنه مش شايف حاجة، لكن {PROP} كان في جيبه.'],
+    break1: ['أول خطوة نجحت، والتانية خدت معاها حاجة من {P} مش هترجع.', '{A} عرف إن {P} داخل اللعبة، وقفل كل الأبواب ما عدا باب واحد.', 'اللي {P} طلبه من {S} حصل، لكن بتمن مكانش في الحسبان.'],
+    midpoint: ['في نص الطريق، {P} اكتشف إن {SECRET} — وده غيّر معنى كل حاجة عملها.', 'اللي كان بيساعده طلع بيستخدمه، و{P} لقى نفسه في النص بين نارين.', '{P} فهم إن {A} مش الخصم الحقيقي، الخصم كان جواه.'],
+    bad: ['كل حاجة اتكسرت في نفس الليلة: الثقة، الخطة، والاسم.', '{S} اتصاب، و{P} وقف مكانه مش قادر يتحرك.', '{A} خد اللي عايزه وساب {P} يعيش بالذكريات.'],
+    crisis: ['{P} كان لازم يختار: {THEME} ولا اللي بيحبه.', 'مفيش طريق نضيف. كل الاختيارات فيها حد هيتأذى.', '{P} وقّع ورقة، والورقة دي كانت أقسى حاجة عملها في حياته.'],
+    climax: ['{P} و{A} اتقابلوا في {SET}, ومحدش فيهم كان مستعد يتنازل.', 'المواجهة الأخيرة حصلت في {SET} وسط {PROP} اللي فضح كل حاجة.', '{P} دخل {SET} وهو عارف إنه ممكن يخرج منه حد تاني.'],
+    resolve: ['{P} خرج من {SET} بـ{THEME}، وخسر حاجة تانية.', 'اللي اتحل اتحل ناقص، و{P} اتعلم يعيش مع النقص.', 'بعد شهور، {P} رجع {SET} ولقى {PROP} مستني — ومحدش لمسه.']
+  };
+
+  var DIALOG = {
+    'مشحون': [
+      ['{P}: إنت فاكر إنك لو سكتّ هتخلص؟', '{A}: أنا مش بسكت، أنا بستنى.'],
+      ['{P}: متقربش.', '{A}: أنا أصلاً جوه من زمان.'],
+      ['{P}: قولّي الحقيقة مرة واحدة وأنا همشي.', '{A}: الحقيقة مش هتخليك تمشي، هتخليك تقعد.'],
+      ['{P}: إيه اللي عايزه مني؟', '{A}: عايزك تختار وأنا شايف.']
+    ],
+    'بارد': [
+      ['{P}: الأرقام مش بتكدب.', '{A}: الأرقام بتتكتب.'],
+      ['{P}: مفيش حاجة ببلاش.', '{A}: ولا في حاجة بتخلص.'],
+      ['{P}: أنا مش خايف.', '{A}: ده اللي بيخوفني.'],
+      ['{P}: الورقة دي مش كفاية.', '{A}: الورقة دي كل اللي عندك.']
+    ],
+    'دافي': [
+      ['{P}: إنت فاكر أيام الورشة؟', '{A}: فاكر إنك كنت بتضحك على كل حاجة.'],
+      ['{P}: أنا آسف إني مشيت.', '{A}: أنا آسف إني سبتك تمشي.'],
+      ['{P}: تعال نبدأ من هنا.', '{A}: من هنا مش ممكن، بس من بكرة ممكن.'],
+      ['{P}: إنت عارف إن ده مش هيكفي.', '{A}: كفاية إننا جرّبنا.']
+    ],
+    'ساخر': [
+      ['{P}: إنت بتحلم؟', '{A}: لأ، بحسب. الحلم أرخص.'],
+      ['{P}: ده مش منطقي.', '{A}: ولا الدنيا.'],
+      ['{P}: أنا محترم.', '{A}: إنت مؤدب، وده مش نفس الحاجة.'],
+      ['{P}: هتندم.', '{A}: أنا بندم بقالي سنين، مبقتش حاسة.']
+    ]
+  };
+
+  var TITLE_A = ['آخر', 'ليلة', 'ظل', 'ورق', 'حساب', 'نصف', 'خيط', 'باب', 'مفتاح', 'دين', 'صوت', 'خط'];
+  var TITLE_B = ['الليل', 'الحارة', 'الدين', 'البيت', 'الطريق', 'الشهادة', 'المفتاح', 'الظل', 'الاسم', 'المحطة'];
+
+  // ---------------- helpers ----------------
+  function pick(arr, rnd) { return arr[Math.floor(rnd() * arr.length) % arr.length]; }
+  function mulberry(seed) {
+    var a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  function fill(tpl, ctx) {
+    return String(tpl).replace(/\{([A-Z]+)\}/g, function (m, k) {
+      return ctx[k] != null ? ctx[k] : m;
+    });
+  }
+
+  // ---------------- inventory ----------------
+  function loadInv() {
+    try { return JSON.parse(localStorage.getItem(INV_KEY) || '[]'); } catch (e) { return []; }
+  }
+  function saveInv(list) {
+    try { localStorage.setItem(INV_KEY, JSON.stringify(list.slice(0, 500))); return true; }
+    catch (e) { return false; }
+  }
+  function addIdea(idea) {
+    var inv = loadInv();
+    inv.unshift({
+      id: idea.id, title: idea.title, engine: idea.engine, engineName: idea.engineName,
+      topic: idea.logline, ending: idea.ending, at: idea.at, fp: idea.fp
+    });
+    return saveInv(inv);
+  }
+
+  // weighted similarity over the fingerprint
+  var W = { engine: 0.18, want: 0.16, setting: 0.10, theme: 0.10, tone: 0.04, inciting: 0.14, midpoint: 0.10, climax: 0.10, ending: 0.08 };
+
+  function similarity(a, b) {
+    if (!a || !b) return 0;
+    var s = 0;
+    Object.keys(W).forEach(function (k) {
+      if (a[k] != null && b[k] != null && String(a[k]) === String(b[k])) s += W[k];
+    });
+    return Math.round(s * 100) / 100;
+  }
+  function maxSimilarity(fp, inv) {
+    var best = 0, which = null;
+    (inv || []).forEach(function (it) {
+      var s = similarity(fp, it.fp);
+      if (s > best) { best = s; which = it; }
+    });
+    return { sim: best, idea: which };
+  }
+
+  // ---------------- generation ----------------
+  var lastUsed = { engine: null };
+
+  function build(seed, opts) {
+    opts = opts || {};
+    var rnd = mulberry(seed || Date.now());
+    var engines = ENGINES.filter(function (e) { return e.id !== lastUsed.engine; });
+    var eng = opts.engine && opts.engine !== 'auto'
+      ? (ENGINES.filter(function (e) { return e.id === opts.engine; })[0] || pick(ENGINES, rnd))
+      : pick(engines, rnd);
+    lastUsed.engine = eng.id;
+
+    var P = pick(PROTA, rnd), A = pick(ANTA, rnd);
+    var S = opts.setting || pick(SETTINGS, rnd);
+    var theme = pick(THEMES, rnd);
+    var tone = opts.tone || pick(TONES, rnd);
+    var prop = pick(PROPS, rnd);
+
+    var beats = ['hook', 'inciting', 'debate', 'break1', 'midpoint', 'bad', 'crisis', 'climax', 'resolve'];
+    var chosen = {};
+    beats.forEach(function (b) { chosen[b] = pick(BEAT_TPL[b], rnd); });
+
+    var ctx = { P: P.n, A: A.n, S: S, PROP: prop, SECRET: P.secret, THEME: theme };
+    var lines = beats.map(function (b) { return fill(chosen[b], ctx); });
+
+    var title = pick(TITLE_A, rnd) + ' ' + pick(TITLE_B, rnd);
+    var logline = P.n + '، ' + P.flaw + '، بيحاول ' + P.want + ' في ' + S + '، و' + A.n + ' (' + A.role + ') واقف في طريقه.';
+
+    // dialogue: two exchanges per beat group
+    var dlg = [];
+    var bank = DIALOG[tone];
+    for (var i = 0; i < 4; i++) {
+      var pair = bank[(i + Math.floor(rnd() * bank.length)) % bank.length];
+      dlg.push(pair.map(function (l) { return fill(l, ctx); }));
+    }
+
+    var fp = {
+      engine: eng.id, want: P.want, setting: S, theme: theme, tone: tone,
+      inciting: chosen.inciting, midpoint: chosen.midpoint, climax: chosen.climax, ending: chosen.resolve
+    };
+
+    var idea = {
+      id: 'idea-' + Math.random().toString(36).slice(2, 9),
+      seed: seed, title: title, engine: eng.id, engineName: eng.name,
+      tone: tone, theme: theme, setting: S, prop: prop,
+      protag: P, anta: A, logline: logline, ending: lines[8], fp: fp,
+      at: new Date().toISOString(),
+      scenes: beats.map(function (b, i) {
+        var head = 'مشهد ' + (i + 1) + ' — ' + b;
+        return {
+          beat: b, index: i + 1,
+          shotAr: eng.beats[Math.min(eng.beats.length - 1, Math.floor(i / 2))] + ' · ' + (i % 2 ? 'قريب' : 'واسع'),
+          action: lines[i],
+          dialogue: dlg[i % dlg.length],
+          duration: 6 + (i % 3) * 2,
+          location: S
+        };
+      })
+    };
+    return idea;
+  }
+
+  // generate until the idea is far enough from everything in the inventory
+  function generateUnique(opts) {
+    opts = opts || {};
+    var threshold = opts.threshold == null ? 0.55 : opts.threshold;
+    var tries = Math.max(1, opts.tries || 40);
+    var inv = loadInv();
+    var rejected = [];
+    var seed = opts.seed || (Date.now() ^ Math.floor(Math.random() * 1e9));
+    for (var i = 0; i < tries; i++) {
+      var cand = build(seed + i * 7919, opts);
+      var m = maxSimilarity(cand.fp, inv);
+      if (m.sim < threshold) {
+        cand.attempts = i + 1;
+        cand.rejected = rejected;
+        cand.nearest = m.idea ? { title: m.idea.title, sim: m.sim } : null;
+        if (opts.register !== false) addIdea(cand);
+        return cand;
+      }
+      rejected.push({ title: cand.title, sim: m.sim, against: m.idea ? m.idea.title : '' });
+    }
+    return { failed: true, tries: tries, rejected: rejected, threshold: threshold };
+  }
+
+  function screenplay(idea) {
+    var L = [];
+    L.push(idea.title);
+    L.push('نوع: ' + idea.engineName + ' · نبرة: ' + idea.tone + ' · فكرة: ' + idea.theme);
+    L.push('');
+    L.push('اللوج لاين: ' + idea.logline);
+    L.push('');
+    L.push('الشخصيات:');
+    L.push('  ' + idea.protag.n + ' — ' + idea.protag.flaw + '. عايز ' + idea.protag.want + '.');
+    L.push('  ' + idea.anta.n + ' — ' + idea.anta.role + '.');
+    L.push('');
+    idea.scenes.forEach(function (s) {
+      L.push('مشهد ' + s.index + ' — ' + s.location);
+      L.push(s.action);
+      if (s.dialogue) {
+        s.dialogue.forEach(function (d) {
+          var parts = d.split(':');
+          L.push('  ' + parts[0].trim().toUpperCase() + ':');
+          L.push('    ' + parts.slice(1).join(':').trim());
+        });
+      }
+      L.push('');
+    });
+    L.push('النهاية: ' + idea.ending);
+    return L.join('\n');
+  }
+
+  return {
+    ENGINES: ENGINES, TONES: TONES, SETTINGS: SETTINGS,
+    generateUnique: generateUnique, build: build, screenplay: screenplay,
+    similarity: similarity, maxSimilarity: maxSimilarity,
+    loadInv: loadInv, saveInv: saveInv, addIdea: addIdea,
+    inventoryKey: INV_KEY
+  };
+})();
+
+/* ---- repair.js ---- */
+/* CINEMA v7 — audio repair lab engine (real DSP, no network).
+   Cleans an existing recording: DC, rumble, mains hum, hiss/gate, sibilance,
+   tone shaping, compression, and a -1 dBFS limiter. Everything measured. */
+window.CinemaRepair = (function () {
+  'use strict';
+
+  function linToDb(x) { return 20 * Math.log10(Math.max(1e-9, Math.abs(x))); }
+
+  // ---- RBJ cookbook biquads, per channel, in place ----
+  function coeffs(type, sr, f0, Q, gainDb) {
+    var w0 = 2 * Math.PI * f0 / sr, cw = Math.cos(w0), sw = Math.sin(w0);
+    var alpha = sw / (2 * (Q || 0.707));
+    var A = Math.pow(10, (gainDb || 0) / 40), b0, b1, b2, a0, a1, a2;
+    if (type === 'hp') {
+      b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = (1 + cw) / 2;
+      a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+    } else if (type === 'lp') {
+      b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = (1 - cw) / 2;
+      a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+    } else if (type === 'notch') {
+      b0 = 1; b1 = -2 * cw; b2 = 1;
+      a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+    } else if (type === 'peak') {
+      b0 = 1 + alpha * A; b1 = -2 * cw; b2 = 1 - alpha * A;
+      a0 = 1 + alpha / A; a1 = -2 * cw; a2 = 1 - alpha / A;
+    } else if (type === 'lowshelf') {
+      var sq = 2 * Math.sqrt(A) * alpha;
+      b0 = A * ((A + 1) - (A - 1) * cw + sq);
+      b1 = 2 * A * ((A - 1) - (A + 1) * cw);
+      b2 = A * ((A + 1) - (A - 1) * cw - sq);
+      a0 = (A + 1) + (A - 1) * cw + sq;
+      a1 = -2 * ((A - 1) + (A + 1) * cw);
+      a2 = (A + 1) + (A - 1) * cw - sq;
+    } else { // highshelf
+      var sq2 = 2 * Math.sqrt(A) * alpha;
+      b0 = A * ((A + 1) + (A - 1) * cw + sq2);
+      b1 = -2 * A * ((A - 1) + (A + 1) * cw);
+      b2 = A * ((A + 1) + (A - 1) * cw - sq2);
+      a0 = (A + 1) - (A - 1) * cw + sq2;
+      a1 = 2 * ((A - 1) - (A + 1) * cw);
+      a2 = (A + 1) - (A - 1) * cw - sq2;
+    }
+    return { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0 };
+  }
+
+  function runFilter(data, c) {
+    var x1 = 0, x2 = 0, y1 = 0, y2 = 0, n = data.length;
+    for (var i = 0; i < n; i++) {
+      var x = data[i];
+      var y = c.b0 * x + c.b1 * x1 + c.b2 * x2 - c.a1 * y1 - c.a2 * y2;
+      x2 = x1; x1 = x; y2 = y1; y1 = y; data[i] = y;
+    }
+  }
+
+  function applyBiquad(buf, type, f0, Q, gainDb) {
+    if (f0 <= 0 || f0 >= buf.sampleRate / 2) return;
+    var c = coeffs(type, buf.sampleRate, f0, Q, gainDb);
+    for (var ch = 0; ch < buf.numberOfChannels; ch++) runFilter(buf.getChannelData(ch), c);
+  }
+
+  // ---- measurements ----
+  function channelMix(buf) {
+    var n = buf.length, out = new Float32Array(n);
+    for (var ch = 0; ch < buf.numberOfChannels; ch++) {
+      var d = buf.getChannelData(ch);
+      for (var i = 0; i < n; i++) out[i] += d[i] / buf.numberOfChannels;
+    }
+    return out;
+  }
+
+  function rmsOf(data, from, to) {
+    var s = 0;
+    for (var i = from; i < to; i++) s += data[i] * data[i];
+    return Math.sqrt(s / Math.max(1, to - from));
+  }
+
+  // energy at one frequency (Goertzel)
+  function toneLevel(data, sr, freq) {
+    var k = Math.round(freq * data.length / sr);
+    if (k <= 0 || k >= data.length / 2) return -120;
+    var w = 2 * Math.PI * k / data.length, cw = 2 * Math.cos(w);
+    var s0 = 0, s1 = 0, s2 = 0;
+    var step = Math.max(1, Math.floor(data.length / 200000));
+    for (var i = 0; i < data.length; i += step) {
+      s0 = data[i] + cw * s1 - s2; s2 = s1; s1 = s0;
+    }
+    var mag = Math.sqrt(s1 * s1 + s2 * s2 - cw * s1 * s2) / (data.length / step);
+    return linToDb(mag * 2);
+  }
+
+  function measure(buf) {
+    var d = channelMix(buf), n = d.length, sr = buf.sampleRate;
+    var peak = 0, clip = 0, dc = 0;
+    for (var i = 0; i < n; i++) {
+      var a = Math.abs(d[i]);
+      if (a > peak) peak = a;
+      if (a >= 0.999) clip++;
+      dc += d[i];
+    }
+    dc = dc / Math.max(1, n);
+    var win = Math.max(1, Math.round(sr * 0.05)), floors = [], rmsAll = rmsOf(d, 0, n);
+    for (var p = 0; p + win <= n; p += win) floors.push(rmsOf(d, p, p + win));
+    floors.sort(function (a, b) { return a - b; });
+    var q = floors.length ? floors[Math.max(0, Math.floor(floors.length * 0.10))] : 0;
+    var hum = Math.max(toneLevel(d, sr, 50), toneLevel(d, sr, 60));
+    var hum2 = Math.max(toneLevel(d, sr, 100), toneLevel(d, sr, 120));
+    return {
+      seconds: +(n / sr).toFixed(2),
+      peakDb: +linToDb(peak).toFixed(1),
+      rmsDb: +linToDb(rmsAll).toFixed(1),
+      noiseFloorDb: +linToDb(q).toFixed(1),
+      humDb: +hum.toFixed(1),
+      humHarmonicDb: +hum2.toFixed(1),
+      dcOffset: +dc.toFixed(5),
+      clippedSamples: clip,
+      channels: buf.numberOfChannels,
+      sampleRate: sr
+    };
+  }
+
+  // ---- noise gate / expander with a smooth gain envelope ----
+  function gate(buf, thresholdDb, floorDb, attackMs, releaseMs) {
+    var th = Math.pow(10, thresholdDb / 20);
+    var fl = Math.pow(10, floorDb / 20);
+    var sr = buf.sampleRate;
+    var atk = Math.exp(-1 / (sr * attackMs / 1000));
+    var rel = Math.exp(-1 / (sr * releaseMs / 1000));
+    for (var ch = 0; ch < buf.numberOfChannels; ch++) {
+      var d = buf.getChannelData(ch), env = 0, g = 1;
+      for (var i = 0; i < d.length; i++) {
+        var a = Math.abs(d[i]);
+        env = a > env ? atk * env + (1 - atk) * a : rel * env + (1 - rel) * a;
+        var target = env < th ? fl + (1 - fl) * (env / th) : 1;
+        g += (target - g) * 0.02;
+        d[i] = d[i] * g;
+      }
+    }
+  }
+
+  // ---- de-esser: tame sibilance band only ----
+  function deEss(buf, amount) {
+    if (!amount) return;
+    var sr = buf.sampleRate;
+    var split = 4800;
+    var c = coeffs('hp', sr, split, 0.707, 0);
+    for (var ch = 0; ch < buf.numberOfChannels; ch++) {
+      var d = buf.getChannelData(ch);
+      var hi = new Float32Array(d);
+      runFilter(hi, c);
+      var env = 0, thr = 0.08;
+      for (var i = 0; i < d.length; i++) {
+        var a = Math.abs(hi[i]);
+        env = a > env ? 0.7 * env + 0.3 * a : 0.995 * env + 0.005 * a;
+        var g = env > thr ? 1 - Math.min(0.85, amount * (env - thr) * 4) : 1;
+        d[i] = d[i] - hi[i] + hi[i] * g;
+      }
+    }
+  }
+
+  // ---- compressor ----
+  function compress(buf, thrDb, ratio, attackMs, releaseMs) {
+    var sr = buf.sampleRate, th = Math.pow(10, thrDb / 20);
+    var atk = Math.exp(-1 / (sr * attackMs / 1000));
+    var rel = Math.exp(-1 / (sr * releaseMs / 1000));
+    for (var ch = 0; ch < buf.numberOfChannels; ch++) {
+      var d = buf.getChannelData(ch), env = 0, g = 1;
+      for (var i = 0; i < d.length; i++) {
+        var a = Math.abs(d[i]);
+        env = a > env ? atk * env + (1 - atk) * a : rel * env + (1 - rel) * a;
+        var target = 1;
+        if (env > th) {
+          var over = env / th;
+          target = Math.pow(over, 1 / ratio - 1);
+        }
+        g += (target - g) * 0.05;
+        d[i] = d[i] * g;
+      }
+    }
+  }
+
+  // ---- peak limiter + target level ----
+  function limit(buf, targetDb) {
+    var target = Math.pow(10, targetDb / 20), peak = 0;
+    for (var ch = 0; ch < buf.numberOfChannels; ch++) {
+      var d = buf.getChannelData(ch);
+      for (var i = 0; i < d.length; i++) { var a = Math.abs(d[i]); if (a > peak) peak = a; }
+    }
+    if (peak <= 0) return 1;
+    var g = target / peak;
+    for (var c2 = 0; c2 < buf.numberOfChannels; c2++) {
+      var dd = buf.getChannelData(c2);
+      for (var j = 0; j < dd.length; j++) dd[j] = Math.max(-target, Math.min(target, dd[j] * g));
+    }
+    return g;
+  }
+
+  // ---- full chain ----
+  // opts: {hum, gate, gateMargin, deEss, eqLow, eqMid, eqHigh, comp, targetDb}
+  function process(buf, opts) {
+    var o = Object.assign({
+      hum: 50, gate: true, gateMargin: 4, deEss: 0.6,
+      eqLow: 0, eqMid: 0, eqHigh: 0, comp: true, targetDb: -1
+    }, opts || {});
+    var out = cloneBuffer(buf);
+    var before = measure(buf);
+
+    // 1) DC
+    for (var ch = 0; ch < out.numberOfChannels; ch++) {
+      var d = out.getChannelData(ch), s = 0;
+      for (var i = 0; i < d.length; i++) s += d[i];
+      var m = s / Math.max(1, d.length);
+      if (Math.abs(m) > 1e-5) for (var j = 0; j < d.length; j++) d[j] -= m;
+    }
+    // 2) rumble
+    applyBiquad(out, 'hp', 85, 0.707, 0);
+    // 3) mains hum + harmonics
+    if (o.hum) {
+      for (var h = 1; h <= 5; h++) applyBiquad(out, 'notch', o.hum * h, 28, 0);
+    }
+    // 4) gate using the measured floor
+    if (o.gate) {
+      var thr = before.noiseFloorDb + (o.gateMargin || 4);
+      if (thr < -70) thr = -70;
+      gate(out, thr, -26, 2, 90);
+    }
+    // 5) tone shaping
+    if (o.eqLow) applyBiquad(out, 'lowshelf', 180, 0.707, o.eqLow);
+    if (o.eqMid) applyBiquad(out, 'peak', 1200, 1.0, o.eqMid);
+    if (o.eqHigh) applyBiquad(out, 'highshelf', 6000, 0.707, o.eqHigh);
+    // 6) sibilance
+    deEss(out, o.deEss);
+    // 7) dynamics
+    if (o.comp) compress(out, -22, 2.5, 6, 140);
+    // 8) level
+    var gain = limit(out, o.targetDb == null ? -1 : o.targetDb);
+
+    var after = measure(out);
+    return { buffer: out, before: before, after: after, gainDb: +linToDb(gain).toFixed(1), opts: o };
+  }
+
+  function cloneBuffer(buf) {
+    var Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    var nb = new Ctx(Math.min(2, buf.numberOfChannels), buf.length, buf.sampleRate).createBuffer(
+      buf.numberOfChannels, buf.length, buf.sampleRate);
+    for (var ch = 0; ch < buf.numberOfChannels; ch++) nb.getChannelData(ch).set(buf.getChannelData(ch));
+    return nb;
+  }
+
+  // deterministic test signal: voice-ish tone + mains hum + hiss + clicks
+  function makeTestSignal(seconds, humHz) {
+    var sr = 44100, n = Math.floor(sr * seconds);
+    var Ctx = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+    var buf = new Ctx(1, n, sr).createBuffer(1, n, sr);
+    var d = buf.getChannelData(0);
+    for (var i = 0; i < n; i++) {
+      var t = i / sr;
+      var speechish = 0.22 * Math.sin(2 * Math.PI * 220 * t) * (0.6 + 0.4 * Math.sin(2 * Math.PI * 1.7 * t));
+      var hum = 0.09 * Math.sin(2 * Math.PI * (humHz || 50) * t) + 0.04 * Math.sin(2 * Math.PI * 2 * (humHz || 50) * t);
+      var hiss = (Math.random() * 2 - 1) * 0.05;
+      d[i] = speechish + hum + hiss + 0.02;
+    }
+    for (var c = 0; c < 3; c++) d[Math.floor(n * (0.2 + c * 0.25))] += 0.8;
+    return buf;
+  }
+
+  return {
+    process: process, measure: measure, makeTestSignal: makeTestSignal,
+    applyBiquad: applyBiquad, cloneBuffer: cloneBuffer, linToDb: linToDb
+  };
+})();
+
+/* ---- app_script.js ---- */
+/* CINEMA v7 — script writer UI (route #/script).
+   Shows the generated idea, what was rejected for being too close, the full
+   screenplay, and the permanent idea inventory. */
+(function () {
+  'use strict';
+  var C = window.CINEMA, W = window.CinemaScript;
+  var $ = C.$, esc = C.esc;
+  var current = null;
+  var lastRun = null;
+
+  function opts(list, cur, auto) {
+    var h = auto ? '<option value="auto">تلقائي</option>' : '';
+    return h + list.map(function (o) {
+      var v = o[0] != null ? o[0] : o, t = o[1] != null ? o[1] : o;
+      return '<option value="' + esc(v) + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + esc(t) + '</option>';
+    }).join('');
+  }
+
+  function render(view) {
+    C.setCrumb('كاتب السيناريو');
+    view.innerHTML =
+      '<h1>كاتب السيناريو</h1>' +
+      '<p class="muted" style="margin-top:6px">محرك يبني الحبكة والشخصيات والحوار من مكوّنات كبيرة، وكل فكرة بتتسجل في مخزون دايم، وأي فكرة جديدة قريبة من قديمة بتترفض وتتولّد غيرها تلقائي — من غير مراجعة يدوية.</p>' +
+
+      '<div class="card" style="margin-top:14px"><h3>١) ولّد فكرة</h3>' +
+        '<div class="grid g4" style="margin-top:10px">' +
+          '<div><label class="f">نوع الحكاية</label><select id="w_eng">' + opts(W.ENGINES.map(function (e) { return [e.id, e.name]; }), 'auto', true) + '</select></div>' +
+          '<div><label class="f">النبرة</label><select id="w_tone">' + opts(W.TONES, 'auto', true) + '</select></div>' +
+          '<div><label class="f">حد التشابه (أقل = صرامة أعلى)</label><input type="range" id="w_thr" min="30" max="80" value="55" style="width:100%"><span class="tiny dim" id="w_thrv">0.55</span></div>' +
+          '<div><label class="f">&nbsp;</label><button class="btn primary" id="w_go">ولّد فكرة</button></div>' +
+        '</div>' +
+        '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap"><span class="tiny dim" id="w_msg">—</span>' +
+        '<span class="tiny dim" id="w_inv">—</span></div></div>' +
+
+      '<div id="w_out"></div>' +
+
+      '<div class="card" style="margin-top:14px"><div class="row between"><h3>مخزون الأفكار (دايم)</h3>' +
+        '<span class="row" style="gap:6px"><button class="btn ghost sm" id="w_exp">تصدير JSON</button></span></div>' +
+        '<div id="w_invtable" style="margin-top:10px"></div></div>';
+
+    $('#w_thr').oninput = function () { $('#w_thrv').textContent = (Number(this.value) / 100).toFixed(2); };
+    $('#w_go').onclick = run;
+    $('#w_exp').onclick = function () {
+      var inv = W.loadInv();
+      C.download('cinema-ideas.json', new Blob([JSON.stringify(inv, null, 2)], { type: 'application/json' }));
+    };
+    renderInventory();
+    updateInvLine();
+  }
+
+  function updateInvLine() {
+    var el = $('#w_inv');
+    if (el) el.textContent = 'المخزون: ' + W.loadInv().length + ' فكرة مسجلة';
+  }
+
+  function run() {
+    var thr = Number($('#w_thr').value) / 100;
+    var eng = $('#w_eng').value, tone = $('#w_tone').value;
+    $('#w_msg').textContent = 'بيولّد ويقارن بالمخزون…';
+    setTimeout(function () {
+      var t0 = Date.now();
+      var res = W.generateUnique({ threshold: thr, engine: eng, tone: tone === 'auto' ? null : tone, tries: 40 });
+      var ms = Date.now() - t0;
+      lastRun = res;
+      if (res.failed) {
+        $('#w_msg').textContent = 'مقدرتش ألاقي فكرة بعيدة كفاية بعد ' + res.tries + ' محاولة — نزّل حد التشابه شوية.';
+        $('#w_out').innerHTML = '';
+        return;
+      }
+      current = res;
+      $('#w_msg').textContent = 'خلص في ' + ms + ' مللي · ' + res.attempts + ' محاولة · ' + res.rejected.length + ' فكرة مرفوضة للتشابه';
+      showIdea(res);
+      renderInventory();
+      updateInvLine();
+    }, 20);
+  }
+
+  function showIdea(idea) {
+    var rej = idea.rejected.length
+      ? '<details style="margin-top:8px"><summary class="tiny dim">الأفكار اللي اترفضت (' + idea.rejected.length + ')</summary>' +
+        '<table style="margin-top:6px"><thead><tr><th>الفكرة</th><th>تشابه</th><th>مع</th></tr></thead><tbody>' +
+        idea.rejected.map(function (r) { return '<tr><td class="tiny">' + esc(r.title) + '</td><td class="ltr tiny">' + r.sim + '</td><td class="tiny">' + esc(r.against) + '</td></tr>'; }).join('') +
+        '</tbody></table></details>'
+      : '';
+
+    $('#w_out').innerHTML =
+      '<div class="card" style="margin-top:14px"><div class="row between"><h3>' + esc(idea.title) + '</h3>' +
+        '<span class="tag ok">فكرة جديدة</span></div>' +
+        '<p class="muted" style="margin-top:8px">' + esc(idea.logline) + '</p>' +
+        '<div class="row" style="gap:6px;margin-top:10px;flex-wrap:wrap">' +
+          '<span class="tag">' + esc(idea.engineName) + '</span>' +
+          '<span class="tag">' + esc(idea.tone) + '</span>' +
+          '<span class="tag">' + esc(idea.setting) + '</span>' +
+          '<span class="tag">' + esc(idea.theme) + '</span>' +
+          (idea.nearest ? '<span class="tag warn">أقرب فكرة: ' + idea.nearest.sim + '</span>' : '') +
+        '</div>' + rej + '</div>' +
+
+      '<div class="card"><div class="row between"><h3>السيناريو</h3>' +
+        '<span class="row" style="gap:6px"><button class="btn ghost sm" id="w_txt">تنزيل نص</button>' +
+        '<button class="btn ghost sm" id="w_json">تنزيل JSON</button>' +
+        '<button class="btn primary sm" id="w_prj">حوّله لمشروع</button></span></div>' +
+        '<textarea id="w_script" rows="18" style="width:100%;margin-top:10px;background:#0B0B12;color:#F2F2F7;border:1px solid #24243A;border-radius:10px;padding:12px;font-family:inherit;font-size:14px;line-height:1.9"></textarea></div>';
+
+    $('#w_script').value = W.screenplay(idea);
+    $('#w_txt').onclick = function () {
+      C.download(idea.title + '.txt', new Blob([$('#w_script').value], { type: 'text/plain;charset=utf-8' }));
+    };
+    $('#w_json').onclick = function () {
+      C.download(idea.title + '.json', new Blob([JSON.stringify(idea, null, 2)], { type: 'application/json' }));
+    };
+    $('#w_prj').onclick = function () { toProject(idea); };
+  }
+
+  function toProject(idea) {
+    var p = C.blankProject('cine');
+    p.name = idea.title;
+    p.topic = idea.logline;
+    p.scenes = idea.scenes.map(function (s) {
+      var dlg = (s.dialogue || []).join('\n');
+      return {
+        shotAr: s.shotAr,
+        text: s.action + (dlg ? '\n' + dlg : ''),
+        action: s.action,
+        dialogue: dlg,
+        duration: s.duration,
+        location: s.location
+      };
+    });
+    p.plan = {
+      scenes: p.scenes.map(function (s) { return { shotAr: s.shotAr, text: s.text, duration: s.duration }; }),
+      totalDuration: p.scenes.reduce(function (a, s) { return a + (s.duration || 0); }, 0),
+      source: 'كاتب السيناريو'
+    };
+    p.scriptIdea = { title: idea.title, id: idea.id, engine: idea.engineName, theme: idea.theme };
+    C.upsert(p); C.save();
+    C.toast('المشروع اتعمل: ' + idea.title);
+    setTimeout(function () { C.go('#/p/' + p.id + '/plan'); }, 400);
+  }
+
+  function renderInventory() {
+    var host = $('#w_invtable');
+    if (!host) return;
+    var inv = W.loadInv();
+    if (!inv.length) { host.innerHTML = '<p class="muted tiny">المخزون فاضي — أول فكرة تتولّد هتتسجل هنا لوحدها.</p>'; return; }
+    host.innerHTML = '<table><thead><tr><th>#</th><th>العنوان</th><th>النوع</th><th>الحبكة</th><th>النهاية</th><th>التاريخ</th></tr></thead><tbody>' +
+      inv.slice(0, 40).map(function (it, i) {
+        return '<tr><td>' + (i + 1) + '</td><td class="tiny"><b>' + esc(it.title) + '</b></td>' +
+          '<td class="tiny">' + esc(it.engineName || it.engine) + '</td>' +
+          '<td class="tiny">' + esc(String(it.topic || '').slice(0, 70)) + '</td>' +
+          '<td class="tiny">' + esc(String(it.ending || '').slice(0, 50)) + '</td>' +
+          '<td class="tiny ltr">' + esc(String(it.at || '').slice(0, 10)) + '</td></tr>';
+      }).join('') + '</tbody></table>' +
+      (inv.length > 40 ? '<p class="tiny dim" style="margin-top:6px">بيعرض أول ٤٠ من ' + inv.length + '.</p>' : '');
+  }
+
+  C.routes.script = function (view) { render(view); };
+  window.CinemaScriptUI = { render: render, get: function () { return current; }, run: run };
+})();
+
+/* ---- app_prompt.js ---- */
+/* CINEMA v7 — teleprompter + voice-over takes (route #/prompt).
+   New capability: perform a script to camera while the prompter scrolls at a
+   real speaking rate, record takes, keep the best one, and put it on the timeline. */
+(function () {
+  'use strict';
+  var C = window.CINEMA, D = window.CinemaDub;
+  var $ = C.$, esc = C.esc, mmss = C.mmss;
+
+  var SAMPLE = 'في مدينة ما، كل ليلة بتتكرر بنفس الشكل… إلا الليلة دي.\n' +
+    'كانت الساعة ٢:٤٧ لما النور قطع في الشارع كله، وبعدها بمية متر سمع صوت.\n' +
+    'مش صوت خوف. صوت حد مستني حاجة تحصل.\n' +
+    'وهنا يبدأ الفيلم.';
+
+  var takes = [];        // {name, blob, dur, wav, at}
+  var best = -1;
+  var rec = null, chunks = [], recStream = null;
+  var prompter = null;   // {raf, offset, speed, startedAt, offsetAtStart, playing, total, height}
+
+  function words(txt) {
+    return (String(txt).match(/[^\s]+/g) || []).length;
+  }
+  function planDuration(txt, wpm) {
+    var w = words(txt);
+    return Math.max(1, w / Math.max(40, wpm) * 60);
+  }
+  function pxPerSecond(txt, wpm, height) {
+    var dur = planDuration(txt, wpm);
+    return Math.max(6, height / dur);
+  }
+
+  function lines(txt) {
+    return String(txt).split(/\n+/).map(function (s) { return s.trim(); }).filter(Boolean);
+  }
+
+  function render(view) {
+    C.setCrumb('البرومبتر وتعليق الصوت');
+    view.innerHTML =
+      '<h1>البرومبتر وتعليق الصوت</h1>' +
+      '<p class="muted" style="margin-top:6px">اكتب السكربت، شغّل البرومبتر بسرعة كلامك، وسجّل التعليق مرة واحدة بعد مرة. التسجيل بيتحوّل WAV وينزل على تايم لاين المشروع.</p>' +
+
+      '<div class="card" style="margin-top:14px"><h3>١) السكربت</h3>' +
+        '<textarea id="p_txt" rows="7" style="width:100%;margin-top:10px;background:#0B0B12;color:#F2F2F7;border:1px solid #24243A;border-radius:10px;padding:12px;font-family:inherit;font-size:15px;line-height:1.9"></textarea>' +
+        '<div class="row between" style="margin-top:8px;flex-wrap:wrap;gap:8px">' +
+          '<span class="tiny dim" id="p_info">—</span>' +
+          '<span class="row" style="gap:6px"><button class="btn ghost sm" id="p_split">رتّب سطر لكل جملة</button>' +
+          '<button class="btn ghost sm" id="p_clear">فضّي</button></span>' +
+        '</div></div>' +
+
+      '<div class="card"><h3>٢) البرومبتر</h3>' +
+        '<div class="grid g4" style="margin-top:10px">' +
+          '<div><label class="f">سرعة الكلام (كلمة/دقيقة)</label><input type="number" id="p_wpm" value="135" min="60" max="260"></div>' +
+          '<div><label class="f">حجم الخط</label><input type="range" id="p_font" min="24" max="84" value="46" style="width:100%"></div>' +
+          '<div><label class="f">عدّاد قبل البدء (ث)</label><input type="number" id="p_count" value="3" min="0" max="10"></div>' +
+          '<div><label class="f">مرآة</label><select id="p_mirror"><option value="0">عادي</option><option value="1">معكوس (مرآة)</option></select></div>' +
+        '</div>' +
+        '<div class="row" style="margin-top:12px;gap:6px;flex-wrap:wrap">' +
+          '<button class="btn primary" id="p_start">شغّل البرومبتر</button>' +
+          '<span class="tiny dim" id="p_est">—</span></div></div>' +
+
+      '<div class="card"><div class="row between"><h3>٣) تسجيل التعليق</h3><span class="tiny dim" id="p_recst">جاهز</span></div>' +
+        '<div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap">' +
+          '<button class="btn" id="p_rec">● ابدأ التسجيل</button>' +
+          '<button class="btn ghost" id="p_promrec">سجّل مع البرومبتر</button>' +
+          '<span class="tiny dim">التسجيل بيتم من مايك الجهاز، والملف بيتحول WAV بعد الوقوف.</span></div>' +
+        '<div id="p_takes" style="margin-top:12px"></div></div>';
+
+    var txt = $('#p_txt');
+    txt.value = SAMPLE;
+    updateInfo();
+    txt.oninput = updateInfo;
+    $('#p_split').onclick = function () {
+      var t = txt.value.replace(/([.!؟?])\s+/g, '$1\n');
+      txt.value = t; updateInfo();
+    };
+    $('#p_clear').onclick = function () { txt.value = ''; updateInfo(); };
+    $('#p_wpm').oninput = updateInfo;
+    $('#p_start').onclick = function () { openPrompter(false); };
+    $('#p_promrec').onclick = function () { openPrompter(true); };
+    $('#p_rec').onclick = function () { toggleRecord(); };
+    renderTakes();
+  }
+
+  function updateInfo() {
+    var t = $('#p_txt').value, wpm = Number($('#p_wpm').value) || 135;
+    var w = words(t), dur = planDuration(t, wpm);
+    var est = $('#p_est');
+    if (est) est.textContent = 'المدة المتوقعة عند ' + wpm + ' كلمة/دقيقة: ' + mmss(dur);
+    var info = $('#p_info');
+    if (info) info.textContent = w + ' كلمة · ' + lines(t).length + ' سطر · ' + t.length + ' حرف';
+  }
+
+  // ---------- prompter overlay ----------
+  function openPrompter(withRecord) {
+    var txt = $('#p_txt').value;
+    if (!lines(txt).length) { C.toast('اكتب السكربت الأول'); return; }
+    var wpm = Number($('#p_wpm').value) || 135;
+    var font = Number($('#p_font').value) || 46;
+    var mirror = $('#p_mirror').value === '1';
+    var count = Number($('#p_count').value) || 0;
+
+    var host = document.createElement('div');
+    host.id = 'prompterHost';
+    host.style.cssText = 'position:fixed;inset:0;z-index:9999;background:#05050A;color:#F5F5FA;overflow:hidden;display:flex;flex-direction:column';
+    host.innerHTML =
+      '<div style="flex:0 0 auto;padding:10px 14px;background:#10101A;border-bottom:1px solid #24243A;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px">' +
+        '<button class="btn sm" id="pr_toggle">إيقاف</button>' +
+        '<button class="btn ghost sm" id="pr_restart">من الأول</button>' +
+        '<span id="pr_time" class="ltr tiny" style="margin-inline-start:auto">0:00 / ' + mmss(planDuration(txt, wpm)) + '</span>' +
+        '<button class="btn ghost sm" id="pr_exit">خروج</button>' +
+      '</div>' +
+      '<div id="pr_scroll" style="flex:1 1 auto;overflow:hidden;position:relative">' +
+        '<div id="pr_text" style="position:absolute;inset-inline:0;top:0;padding:40vh 24px 60vh;font-size:' + font + 'px;line-height:1.7;font-weight:600;text-align:center;' +
+          (mirror ? 'transform:scaleX(-1);' : '') + '">' +
+          lines(txt).map(function (l) { return '<p style="margin:0 0 0.9em">' + esc(l) + '</p>'; }).join('') +
+        '</div>' +
+        '<div style="position:absolute;top:40vh;inset-inline:0;height:0;border-top:2px dashed rgba(245,197,66,.35);pointer-events:none"></div>' +
+      '</div>' +
+      '<div id="pr_count" style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:120px;font-weight:800;color:#F5C542;background:rgba(5,5,10,.85)"></div>';
+    document.body.appendChild(host);
+
+    var textEl = $('#pr_text', host), scrollEl = $('#pr_scroll', host), countEl = $('#pr_count', host);
+    var total = Math.max(1, textEl.scrollHeight - scrollEl.clientHeight * 0.4);
+    var speed = pxPerSecond(txt, wpm, total);
+
+    prompter = { host: host, offset: 0, speed: speed, total: total, playing: false, raf: null, last: 0, startAt: 0, plan: planDuration(txt, wpm) };
+
+    function paint() {
+      textEl.style.transform = (mirror ? 'scaleX(-1) ' : '') + 'translateY(' + (-prompter.offset) + 'px)';
+      var el = Math.min(prompter.plan, prompter.offset / Math.max(1, speed));
+      $('#pr_time', host).textContent = mmss(el) + ' / ' + mmss(prompter.plan);
+    }
+    function tick(ts) {
+      if (!prompter || !prompter.playing) return;
+      if (!prompter.last) prompter.last = ts;
+      var dt = (ts - prompter.last) / 1000;
+      prompter.last = ts;
+      prompter.offset += speed * dt;
+      if (prompter.offset >= prompter.total) {
+        prompter.offset = prompter.total;
+        paint();
+        stopScroll();
+        if (withRecord && rec && rec.state === 'recording') toggleRecord();
+        $('#pr_toggle', host).textContent = 'خلص';
+        return;
+      }
+      paint();
+      prompter.raf = requestAnimationFrame(tick);
+    }
+    function startScroll() {
+      prompter.playing = true; prompter.last = 0;
+      $('#pr_toggle', host).textContent = 'إيقاف';
+      prompter.raf = requestAnimationFrame(tick);
+    }
+    function stopScroll() {
+      prompter.playing = false;
+      if (prompter.raf) cancelAnimationFrame(prompter.raf);
+      prompter.raf = null;
+    }
+    function resetScroll() { stopScroll(); prompter.offset = 0; paint(); }
+
+    paint();
+
+    var countdownLeft = count;
+    function doCountdown() {
+      if (countdownLeft <= 0) {
+        countEl.style.display = 'none';
+        startScroll();
+        if (withRecord) startRecord();
+        return;
+      }
+      countEl.textContent = countdownLeft;
+      countdownLeft--;
+      setTimeout(doCountdown, 1000);
+    }
+    if (count) doCountdown(); else { countEl.style.display = 'none'; startScroll(); if (withRecord) startRecord(); }
+
+    $('#pr_toggle', host).onclick = function () {
+      if (prompter.playing) { stopScroll(); this.textContent = 'استمرار'; }
+      else { startScroll(); this.textContent = 'إيقاف'; }
+    };
+    $('#pr_restart', host).onclick = function () { resetScroll(); startScroll(); };
+    $('#pr_exit', host).onclick = function () {
+      stopScroll();
+      if (rec && rec.state === 'recording') toggleRecord();
+      host.remove();
+      prompter = null;
+    };
+    document.addEventListener('keydown', escKey);
+  }
+
+  function escKey(e) {
+    if (!prompter) return;
+    if (e.key === 'Escape') { $('#pr_exit', prompter.host).click(); document.removeEventListener('keydown', escKey); }
+    else if (e.code === 'Space') { e.preventDefault(); $('#pr_toggle', prompter.host).click(); }
+    else if (e.key === 'r' || e.key === 'R') { $('#pr_restart', prompter.host).click(); }
+  }
+
+  // ---------- recording ----------
+  function startRecord() {
+    if (rec && rec.state === 'recording') return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { C.toast('المايك مش متاح'); return; }
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      recStream = stream; chunks = [];
+      rec = new MediaRecorder(stream);
+      rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      rec.onstop = function () {
+        if (recStream) recStream.getTracks().forEach(function (t) { t.stop(); });
+        var blob = new Blob(chunks, { type: (rec && rec.mimeType) || 'audio/webm' });
+        if (!blob.size) { C.toast('التسجيل فاضي'); return; }
+        var AC = window.AudioContext || window.webkitAudioContext;
+        blob.arrayBuffer().then(function (ab) { return new AC().decodeAudioData(ab); }).then(function (buf) {
+          var wav = D.encodeWAV(buf);
+          takes.push({ name: 'take-' + (takes.length + 1), blob: blob, wav: wav, dur: buf.duration, at: new Date().toISOString() });
+          renderTakes();
+          C.toast('تسجيل جاهز: ' + buf.duration.toFixed(1) + 'ث');
+        }).catch(function () { C.toast('التسجيل مش قابل للفك — جرّب تاني'); });
+      };
+      rec.start();
+      setRecState('بيسجّل…');
+    }).catch(function () { C.toast('الصلاحية مرفوضة أو مفيش مايك'); });
+  }
+  function stopRecord() { if (rec && rec.state === 'recording') rec.stop(); setRecState('جاهز'); }
+  function toggleRecord() {
+    var b = $('#p_rec');
+    if (rec && rec.state === 'recording') { stopRecord(); if (b) b.textContent = '● ابدأ التسجيل'; }
+    else { startRecord(); if (b) b.textContent = '■ وقّف التسجيل'; }
+  }
+  function setRecState(s) { var el = $('#p_recst'); if (el) el.textContent = s; }
+
+  function renderTakes() {
+    var host = $('#p_takes');
+    if (!host) return;
+    if (!takes.length) { host.innerHTML = '<p class="muted tiny">مفيش تسجيلات لسه.</p>'; return; }
+    host.innerHTML = '<table><thead><tr><th>#</th><th>التسجيل</th><th>المدة</th><th>الحجم</th><th>الاختيار</th><th></th></tr></thead><tbody>' +
+      takes.map(function (t, i) {
+        return '<tr><td>' + (i + 1) + '</td><td class="tiny">' + esc(t.name) + '</td>' +
+          '<td class="ltr tiny">' + t.dur.toFixed(1) + 'ث</td>' +
+          '<td class="ltr tiny">' + C.bytes(t.blob.size) + '</td>' +
+          '<td>' + (best === i ? '<span class="tag ok">المختار</span>' : '<button class="btn ghost sm" data-pick="' + i + '">اختار</button>') + '</td>' +
+          '<td class="row" style="gap:4px"><button class="btn ghost sm" data-play="' + i + '">سمّع</button>' +
+          '<button class="btn ghost sm" data-wav="' + i + '">WAV</button>' +
+          '<button class="btn ghost sm" data-put="' + i + '">حط في مشروع</button>' +
+          '<button class="btn ghost sm" data-del="' + i + '">احذف</button></td></tr>';
+      }).join('') + '</tbody></table>';
+
+    C.$$('[data-play]', host).forEach(function (b) {
+      b.onclick = function () {
+        var t = takes[Number(b.dataset.play)];
+        var url = URL.createObjectURL(t.wav);
+        var a = new Audio(url); a.play();
+        setTimeout(function () { URL.revokeObjectURL(url); }, 60000);
+      };
+    });
+    C.$$('[data-pick]', host).forEach(function (b) { b.onclick = function () { best = Number(b.dataset.pick); renderTakes(); }; });
+    C.$$('[data-wav]', host).forEach(function (b) { b.onclick = function () { var t = takes[Number(b.dataset.wav)]; C.download(t.name + '.wav', t.wav); }; });
+    C.$$('[data-del]', host).forEach(function (b) { b.onclick = function () { takes.splice(Number(b.dataset.del), 1); best = -1; renderTakes(); }; });
+    C.$$('[data-put]', host).forEach(function (b) { b.onclick = function () { putInProject(Number(b.dataset.put)); }; });
+  }
+
+  function putInProject(idx) {
+    var t = takes[idx];
+    if (!t) return;
+    var ps = (C.S.projects || []);
+    if (!ps.length) { C.toast('مفيش مشروع. ابدأ من الأدوات الأول.'); return; }
+    var opts = ps.map(function (p, i) { return '<option value="' + i + '">' + esc(p.name || p.topic || 'مشروع ' + (i + 1)) + '</option>'; }).join('');
+    C.modal('<h2>حط التعليق في مشروع</h2><p class="muted tiny" style="margin-top:6px">هيتحط على مسار صوت A1 من أول التايم لاين.</p>' +
+      '<label class="f" style="margin-top:10px">المشروع</label><select id="pp">' + opts + '</select>' +
+      '<div class="row" style="margin-top:14px"><button class="btn primary" id="pok">حط</button><button class="btn ghost" id="pcancel">إلغاء</button></div>',
+      function () {
+        $('#pok').onclick = function () {
+          var p = ps[Number($('#pp').value)];
+          var fr = new FileReader();
+          fr.onload = function () {
+            var TL = window.CinemaTL;
+            TL.ensure(p);
+            var a1 = TL.track(p, 'a1') || TL.addTrack(p, 'audio', 'تعليق A1');
+            TL.addClip(p, a1.id, { name: t.name + '.wav', type: 'audio', src: fr.result, start: 0, dur: t.dur, srcDur: t.dur, volume: 1 });
+            TL.syncScenes(p);
+            C.upsert(p); C.save();
+            C.closeModal();
+            C.toast('التعليق اتحط في «' + (p.name || 'المشروع') + '»');
+          };
+          fr.readAsDataURL(t.wav);
+        };
+        $('#pcancel').onclick = C.closeModal;
+      });
+  }
+
+  C.routes.prompt = function (view) { render(view); };
+  window.CinemaPromptUI = {
+    render: render,
+    planDuration: planDuration,
+    pxPerSecond: pxPerSecond,
+    getTakes: function () { return takes; }
+  };
+})();
+
+/* ---- app_repair.js ---- */
+/* CINEMA v7 — audio repair lab UI (route #/repair). Engine in repair.js. */
+(function () {
+  'use strict';
+  var C = window.CINEMA, R = window.CinemaRepair, D = window.CinemaDub;
+  var $ = C.$, esc = C.esc, mmss = C.mmss;
+
+  var src = null;       // AudioBuffer of the source
+  var srcName = '';
+  var result = null;    // {buffer, before, after}
+  var rec = null, chunks = [], recStart = 0, recTimer = null;
+
+  function row(k, a, b, unit) {
+    return '<tr><td class="tiny">' + esc(k) + '</td><td class="ltr tiny">' + a + (unit || '') + '</td><td class="ltr tiny">' + b + (unit || '') + '</td></tr>';
+  }
+
+  function statsTable(before, after) {
+    var d = function (x) { return (x == null ? '—' : x); };
+    return '<table style="margin-top:10px"><thead><tr><th>القياس</th><th>قبل</th><th>بعد</th></tr></thead><tbody>' +
+      row('المدة', d(before.seconds), d(after.seconds), ' ث') +
+      row('أعلى قمة', d(before.peakDb), d(after.peakDb), ' dBFS') +
+      row('متوسط الصوت (RMS)', d(before.rmsDb), d(after.rmsDb), ' dBFS') +
+      row('أرضية الضوضاء', d(before.noiseFloorDb), d(after.noiseFloorDb), ' dBFS') +
+      row('طنين الكهرباء (الأساسي)', d(before.humDb), d(after.humDb), ' dB') +
+      row('طنين (التوافقي)', d(before.humHarmonicDb), d(after.humHarmonicDb), ' dB') +
+      row('انحياز DC', d(before.dcOffset), d(after.dcOffset), '') +
+      row('عينات مقصوصة', d(before.clippedSamples), d(after.clippedSamples), '') +
+      '</tbody></table>';
+  }
+
+  function drawWave(canvas, buf) {
+    if (!canvas || !buf) return;
+    var w = canvas.width, h = canvas.height;
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#0B0B12'; ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = '#2A2A40'; ctx.beginPath(); ctx.moveTo(0, h / 2); ctx.lineTo(w, h / 2); ctx.stroke();
+    var d = buf.getChannelData(0), step = Math.max(1, Math.floor(d.length / w));
+    ctx.strokeStyle = '#F5C542'; ctx.beginPath();
+    for (var x = 0; x < w; x++) {
+      var i = x * step, peak = 0;
+      for (var j = 0; j < step && i + j < d.length; j++) { var a = Math.abs(d[i + j]); if (a > peak) peak = a; }
+      var y = (h / 2) - peak * (h / 2 - 4);
+      ctx.moveTo(x + 0.5, y); ctx.lineTo(x + 0.5, h - y);
+    }
+    ctx.stroke();
+  }
+
+  function render(view) {
+    C.setCrumb('معمل ترميم الصوت');
+    view.innerHTML =
+      '<h1>معمل ترميم الصوت</h1>' +
+      '<p class="muted" style="margin-top:6px">بيصلّح تسجيل موجود: طنين الكهرباء، الهسيس، الصفير، الرمبل، السيبيلانس، ويظبط المستوى. كل المعالجة بتحصل على العينات نفسها في المتصفح، وكل رقم متقاس قبل وبعد.</p>' +
+
+      '<div class="card" style="margin-top:14px"><h3>١) المصدر</h3>' +
+        '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap;align-items:flex-end">' +
+          '<div><label class="f">ملف صوت (WAV / MP3 / M4A)</label><input type="file" id="r_file" accept="audio/*"></div>' +
+          '<button class="btn ghost" id="r_rec">● سجّل من المايك</button>' +
+          '<button class="btn ghost" id="r_test">حمّل إشارة اختبار</button>' +
+          '<span class="tiny dim" id="r_src">مفيش مصدر</span>' +
+        '</div>' +
+        '<canvas id="r_wave" width="900" height="90" style="width:100%;height:90px;margin-top:12px;border-radius:10px"></canvas></div>' +
+
+      '<div class="card"><h3>٢) المعالجة</h3>' +
+        '<div class="grid g4" style="margin-top:10px">' +
+          '<div><label class="f">تردد الكهرباء</label><select id="r_hum"><option value="50">٥٠ هرتز (مصر/أوروبا)</option><option value="60">٦٠ هرتز (أمريكا)</option><option value="0">بدون</option></select></div>' +
+          '<div><label class="f">بوابة الضوضاء</label><select id="r_gate"><option value="1">مفعّلة</option><option value="0">مقفولة</option></select></div>' +
+          '<div><label class="f">هامش البوابة (dB)</label><input type="number" id="r_margin" value="4" min="0" max="20"></div>' +
+          '<div><label class="f">إزالة السيبيلانس</label><input type="range" id="r_ess" min="0" max="100" value="60" style="width:100%"></div>' +
+          '<div><label class="f">باس ± dB</label><input type="range" id="r_low" min="-12" max="12" value="0" style="width:100%"></div>' +
+          '<div><label class="f">وسط ± dB</label><input type="range" id="r_mid" min="-12" max="12" value="0" style="width:100%"></div>' +
+          '<div><label class="f">تريبل ± dB</label><input type="range" id="r_high" min="-12" max="12" value="0" style="width:100%"></div>' +
+          '<div><label class="f">ضغط</label><select id="r_comp"><option value="1">مفعّل</option><option value="0">مقفول</option></select></div>' +
+        '</div>' +
+        '<div class="row" style="margin-top:12px;gap:6px;flex-wrap:wrap">' +
+          '<button class="btn primary" id="r_go">عالج</button>' +
+          '<button class="btn ghost" id="r_play">سمّع النتيجة</button>' +
+          '<button class="btn ghost" id="r_ab">قارن قبل/بعد</button>' +
+          '<button class="btn ghost" id="r_dl">نزّل WAV</button>' +
+          '<button class="btn ghost" id="r_rep">تقرير JSON</button>' +
+          '<span class="tiny dim" id="r_msg">—</span></div></div>' +
+
+      '<div class="card"><h3>٣) القياسات</h3><div id="r_stats" class="tiny dim" style="margin-top:6px">عالج الأول.</div>' +
+        '<div id="r_waves" style="margin-top:10px"></div></div>';
+
+    $('#r_file').onchange = function () {
+      var f = this.files && this.files[0];
+      if (!f) return;
+      srcName = f.name;
+      decode(f).then(function (buf) {
+        src = buf; result = null;
+        $('#r_src').textContent = f.name + ' · ' + buf.duration.toFixed(1) + 'ث · ' + C.bytes(f.size);
+        drawWave($('#r_wave'), buf);
+        $('#r_stats').textContent = 'المصدر اتقرأ. دوس «عالج».';
+      }).catch(function (e) { C.toast('الملف مش مقروء: ' + String(e && e.message || e)); });
+    };
+
+    $('#r_test').onclick = function () {
+      src = R.makeTestSignal(6, 50);
+      srcName = 'test-signal.wav';
+      result = null;
+      $('#r_src').textContent = 'إشارة اختبار ٦ ثواني (كلام + طنين ٥٠ هرتز + هسيس + نقرات)';
+      drawWave($('#r_wave'), src);
+      $('#r_stats').textContent = 'الإشارة جاهزة. دوس «عالج».';
+    };
+
+    $('#r_rec').onclick = function () {
+      if (rec && rec.state === 'recording') { stopRec(); return; }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { C.toast('المايك مش متاح في المتصفح ده'); return; }
+      navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+        chunks = [];
+        rec = new MediaRecorder(stream);
+        rec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+        rec.onstop = function () {
+          stream.getTracks().forEach(function (t) { t.stop(); });
+          var blob = new Blob(chunks, { type: rec.mimeType || 'audio/webm' });
+          decode(blob).then(function (buf) {
+            src = buf; result = null;
+            $('#r_src').textContent = 'تسجيل مايك · ' + buf.duration.toFixed(1) + 'ث · ' + C.bytes(blob.size);
+            drawWave($('#r_wave'), buf);
+          }).catch(function () { C.toast('التسجيل مش قابل للفك'); });
+          $('#r_rec').textContent = '● سجّل من المايك';
+          clearInterval(recTimer);
+        };
+        rec.start();
+        recStart = Date.now();
+        $('#r_rec').textContent = '■ وقّف التسجيل';
+        recTimer = setInterval(function () { $('#r_src').textContent = 'بيسجّل… ' + ((Date.now() - recStart) / 1000).toFixed(1) + 'ث'; }, 200);
+      }).catch(function () { C.toast('الصلاحية مرفوضة أو مفيش مايك'); });
+    };
+
+    $('#r_go').onclick = function () {
+      if (!src) { C.toast('حمّل ملف أو إشارة الأول'); return; }
+      $('#r_msg').textContent = 'بيعمل معالجة…';
+      setTimeout(function () {
+        try {
+          result = R.process(src, {
+            hum: Number($('#r_hum').value),
+            gate: $('#r_gate').value === '1',
+            gateMargin: Number($('#r_margin').value),
+            deEss: Number($('#r_ess').value) / 100,
+            eqLow: Number($('#r_low').value),
+            eqMid: Number($('#r_mid').value),
+            eqHigh: Number($('#r_high').value),
+            comp: $('#r_comp').value === '1'
+          });
+          $('#r_stats').innerHTML = statsTable(result.before, result.after) +
+            '<p class="tiny" style="margin-top:8px">كسب مستوى التطبيع: ' + result.gainDb + ' dB</p>';
+          var host = $('#r_waves');
+          host.innerHTML = '<div class="tiny dim">قبل</div><canvas id="r_w1" width="900" height="70" style="width:100%;height:70px;border-radius:10px;margin:4px 0 10px"></canvas>' +
+            '<div class="tiny dim">بعد</div><canvas id="r_w2" width="900" height="70" style="width:100%;height:70px;border-radius:10px"></canvas>';
+          drawWave($('#r_w1'), src);
+          drawWave($('#r_w2'), result.buffer);
+          $('#r_msg').textContent = 'خلص · أرضية الضوضاء ' + result.before.noiseFloorDb + ' → ' + result.after.noiseFloorDb + ' dBFS';
+        } catch (e) {
+          $('#r_msg').textContent = 'وقف: ' + String(e && e.message || e).slice(0, 90);
+        }
+      }, 30);
+    };
+
+    $('#r_play').onclick = function () {
+      if (!result) { C.toast('عالج الأول'); return; }
+      play(result.buffer);
+    };
+    $('#r_ab').onclick = function () {
+      if (!result) { C.toast('عالج الأول'); return; }
+      play(src);
+      setTimeout(function () { play(result.buffer); }, Math.min(4000, src.duration * 1000));
+      C.toast('بيشغّل «قبل» وبعده «بعد»');
+    };
+    $('#r_dl').onclick = function () {
+      if (!result) { C.toast('عالج الأول'); return; }
+      C.download((srcName.replace(/\.[^.]+$/, '') || 'audio') + '-clean.wav', D.encodeWAV(result.buffer));
+    };
+    $('#r_rep').onclick = function () {
+      if (!result) { C.toast('عالج الأول'); return; }
+      var rep = { source: srcName, at: new Date().toISOString(), before: result.before, after: result.after, opts: result.opts, gainDb: result.gainDb };
+      C.download('repair-report.json', new Blob([JSON.stringify(rep, null, 2)], { type: 'application/json' }));
+    };
+  }
+
+  function decode(blob) {
+    return blob.arrayBuffer().then(function (ab) {
+      var AC = window.AudioContext || window.webkitAudioContext;
+      return new AC().decodeAudioData(ab);
+    });
+  }
+
+  function play(buf) {
+    var AC = window.AudioContext || window.webkitAudioContext;
+    var ac = new AC();
+    var s = ac.createBufferSource();
+    s.buffer = buf; s.connect(ac.destination); s.start(0);
+  }
+
+  C.routes.repair = function (view) { render(view); };
+  window.CinemaRepairUI = { render: render };
+})();
+
+/* ---- app_library.js ---- */
+/* CINEMA v7 — media library (route #/library).
+   New capability: one bin for every stored asset across all projects, with tags,
+   search, preview, download and safe delete. Storage lives in IndexedDB. */
+(function () {
+  'use strict';
+  var C = window.CINEMA;
+  var $ = C.$, esc = C.esc;
+  var TAGS_KEY = 'cinema6.tags.v1';
+  var items = [];     // {key,size,type,project,projectId,kind,slot,tags}
+  var q = '', fType = '', fTag = '';
+  var preview = null;
+
+  function loadTags() {
+    try { return JSON.parse(localStorage.getItem(TAGS_KEY) || '{}'); } catch (e) { return {}; }
+  }
+  function saveTags(t) { try { localStorage.setItem(TAGS_KEY, JSON.stringify(t)); } catch (e) {} }
+
+  function kindOf(key) {
+    // media:<projectId>:<kind>:<slot>
+    var m = String(key).split(':');
+    if (m[0] === 'media' && m.length >= 4) return { projectId: m[1], kind: m[2], slot: m.slice(3).join(':') };
+    return { projectId: '', kind: 'other', slot: '' };
+  }
+
+  function collect() {
+    return C.assetList().then(function (list) {
+      var tags = loadTags();
+      var byId = {};
+      (C.S.projects || []).forEach(function (p) { byId[p.id] = p; });
+      items = list.map(function (a) {
+        var k = kindOf(a.key);
+        var p = byId[k.projectId];
+        var label = a.key;
+        if (p) {
+          if (k.kind === 'img') label = 'صورة مشهد ' + (Number(k.slot) + 1);
+          else if (k.kind === 'voice') label = 'تعليق مشهد ' + (Number(k.slot) + 1);
+          else if (k.kind === 'music') label = 'موسيقى المشروع';
+          else if (k.kind === 'clip') label = 'مقطع ' + k.slot;
+        }
+        return {
+          key: a.key, size: a.size, type: a.type, kind: k.kind,
+          project: p ? (p.name || p.topic || 'بدون اسم') : 'مشروع محذوف',
+          projectId: k.projectId, slot: k.slot,
+          tags: tags[a.key] || []
+        };
+      });
+      items.sort(function (a, b) { return b.size - a.size; });
+      return items;
+    });
+  }
+
+  function allTags() {
+    var set = {};
+    items.forEach(function (i) { i.tags.forEach(function (t) { set[t] = 1; }); });
+    return Object.keys(set);
+  }
+
+  function filtered() {
+    return items.filter(function (i) {
+      if (fType && i.type !== fType) return false;
+      if (fTag && i.tags.indexOf(fTag) < 0) return false;
+      if (q) {
+        var hay = (i.project + ' ' + i.kind + ' ' + i.key + ' ' + i.tags.join(' ')).toLowerCase();
+        if (hay.indexOf(q.toLowerCase()) < 0) return false;
+      }
+      return true;
+    });
+  }
+
+  function render(view) {
+    C.setCrumb('مكتبة الوسائط');
+    view.innerHTML =
+      '<h1>مكتبة الوسائط</h1>' +
+      '<p class="muted" style="margin-top:6px">كل صورة وصوت ومقطع محفوظ في المتصفح، في كل المشاريع، في مكان واحد. تقدر تسمّع، تشوف، توسّم، تنزّل، أو تحذف بأمان.</p>' +
+      '<div id="lib_body"><p class="muted tiny" style="margin-top:14px">بيقرأ التخزين…</p></div>';
+    refresh();
+  }
+
+  function refresh() {
+    collect().then(function () {
+      var host = $('#lib_body');
+      if (!host) return;
+      var total = items.reduce(function (a, i) { return a + i.size; }, 0);
+      var si = C.storageInfo();
+      var rows = filtered();
+      host.innerHTML =
+        '<div class="grid g4" style="margin-top:14px">' +
+          '<div class="stat"><b>' + items.length + '</b><span>ملف محفوظ</span></div>' +
+          '<div class="stat"><b>' + C.bytes(total) + '</b><span>حجم الوسائط</span></div>' +
+          '<div class="stat"><b>' + si.pct + '%</b><span>من مساحة الإعدادات</span></div>' +
+          '<div class="stat"><b>' + allTags().length + '</b><span>وسم مستخدم</span></div>' +
+        '</div>' +
+        '<div class="card" style="margin-top:14px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">' +
+          '<div class="grow"><label class="f">بحث</label><input id="lb_q" placeholder="اسم مشروع، نوع، وسم…" value="' + esc(q) + '"></div>' +
+          '<div><label class="f">النوع</label><select id="lb_type">' +
+            [['', 'الكل'], ['image', 'صور'], ['audio', 'صوت'], ['other', 'غير ذلك']].map(function (o) {
+              return '<option value="' + o[0] + '"' + (fType === o[0] ? ' selected' : '') + '>' + o[1] + '</option>';
+            }).join('') + '</select></div>' +
+          '<div><label class="f">الوسم</label><select id="lb_tag"><option value="">كل الوسوم</option>' +
+            allTags().map(function (t) { return '<option value="' + esc(t) + '"' + (fTag === t ? ' selected' : '') + '>' + esc(t) + '</option>'; }).join('') +
+          '</select></div>' +
+          '<button class="btn ghost sm" id="lb_refresh">تحديث</button>' +
+        '</div></div>' +
+        '<div class="card"><div class="row between"><h3>الملفات (' + rows.length + ')</h3><span class="tiny dim">مرتبة بالحجم</span></div>' +
+        (rows.length ? '<table style="margin-top:10px"><thead><tr><th>الملف</th><th>النوع</th><th>المشروع</th><th>الحجم</th><th>الوسوم</th><th></th></tr></thead><tbody>' +
+          rows.map(function (i) {
+            return '<tr><td class="tiny">' + esc(i.kind === 'img' ? 'صورة' : i.kind === 'voice' ? 'تعليق' : i.kind === 'music' ? 'موسيقى' : i.kind === 'clip' ? 'مقطع' : i.key) +
+              (i.slot && i.kind !== 'music' ? ' #' + (Number(i.slot) + 1 || i.slot) : '') + '</td>' +
+              '<td><span class="tag">' + (i.type === 'image' ? 'صورة' : i.type === 'audio' ? 'صوت' : 'ملف') + '</span></td>' +
+              '<td class="tiny">' + esc(i.project) + '</td>' +
+              '<td class="ltr tiny">' + C.bytes(i.size) + '</td>' +
+              '<td class="tiny">' + (i.tags.length ? i.tags.map(function (t) { return '<span class="tag">' + esc(t) + '</span>'; }).join(' ') : '<span class="dim">—</span>') + '</td>' +
+              '<td class="row" style="gap:4px"><button class="btn ghost sm" data-pv="' + esc(i.key) + '">عرض</button>' +
+              '<button class="btn ghost sm" data-dl="' + esc(i.key) + '">تنزيل</button>' +
+              '<button class="btn ghost sm" data-tg="' + esc(i.key) + '">وسم</button>' +
+              '<button class="btn ghost sm" data-rm="' + esc(i.key) + '">حذف</button></td></tr>';
+          }).join('') + '</tbody></table>'
+          : '<p class="muted tiny" style="margin-top:8px">مفيش ملفات مطابقة. لو المشاريع فاضية، ابدأ من <a href="#/tools">الأدوات</a>.</p>') +
+        '</div>' +
+        '<div id="lb_preview"></div>';
+
+      $('#lb_q').oninput = function () { q = this.value; refresh(); };
+      $('#lb_type').onchange = function () { fType = this.value; refresh(); };
+      $('#lb_tag').onchange = function () { fTag = this.value; refresh(); };
+      $('#lb_refresh').onclick = refresh;
+      C.$$('[data-pv]', host).forEach(function (b) { b.onclick = function () { showPreview(b.dataset.pv); }; });
+      C.$$('[data-dl]', host).forEach(function (b) { b.onclick = function () { downloadAsset(b.dataset.dl); }; });
+      C.$$('[data-tg]', host).forEach(function (b) { b.onclick = function () { editTags(b.dataset.tg); }; });
+      C.$$('[data-rm]', host).forEach(function (b) { b.onclick = function () { removeAsset(b.dataset.rm); }; });
+    });
+  }
+
+  function showPreview(key) {
+    var host = $('#lb_preview');
+    if (!host) return;
+    C.assetGet(key).then(function (v) {
+      if (!v) { C.toast('الملف مش موجود'); return; }
+      if (typeof v === 'string' && v.indexOf('data:image') === 0) {
+        host.innerHTML = '<div class="card"><div class="row between"><h3>معاينة</h3><button class="btn ghost sm" id="pv_close">إغلاق</button></div>' +
+          '<img src="' + v + '" style="max-width:100%;border-radius:12px;margin-top:10px"></div>';
+      } else if (typeof v === 'string' && v.indexOf('data:audio') === 0) {
+        host.innerHTML = '<div class="card"><div class="row between"><h3>معاينة صوت</h3><button class="btn ghost sm" id="pv_close">إغلاق</button></div>' +
+          '<audio controls src="' + v + '" style="width:100%;margin-top:10px"></audio></div>';
+      } else {
+        host.innerHTML = '<div class="card"><h3>معاينة</h3><p class="muted tiny">النوع ده مش بيتعرض هنا. نزّله وشوفه بره.</p></div>';
+      }
+      var b = $('#pv_close'); if (b) b.onclick = function () { host.innerHTML = ''; };
+      host.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
+  }
+
+  function downloadAsset(key) {
+    C.assetGet(key).then(function (v) {
+      if (!v) { C.toast('الملف مش موجود'); return; }
+      var k = kindOf(key);
+      var ext = (typeof v === 'string' && v.indexOf('data:image') === 0) ? 'png' : 'wav';
+      if (typeof v === 'string' && v.indexOf('data:audio') === 0) {
+        var m = v.match(/^data:audio\/([a-z0-9]+)/i);
+        if (m) ext = m[1] === 'mpeg' ? 'mp3' : m[1];
+      }
+      var name = (k.kind || 'asset') + '-' + (k.slot || 'x') + '.' + ext;
+      if (typeof v === 'string' && v.indexOf('data:') === 0) {
+        var parts = v.split(',');
+        var mime = (parts[0].match(/data:([^;]+)/) || [])[1] || 'application/octet-stream';
+        var bin = atob(parts[1]);
+        var u8 = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+        C.download(name, new Blob([u8], { type: mime }));
+      } else {
+        C.download(name, new Blob([v], { type: 'application/octet-stream' }));
+      }
+    });
+  }
+
+  function editTags(key) {
+    var tags = loadTags();
+    var cur = (tags[key] || []).join(', ');
+    C.modal('<h2>وسوم الملف</h2><p class="muted tiny" style="margin-top:6px">افصل بين الوسوم بفاصلة. مثال: بطلة, مشهد ٣, خارجي</p>' +
+      '<input id="tg_in" value="' + esc(cur) + '" style="width:100%;margin-top:10px;background:#0B0B12;color:#F2F2F7;border:1px solid #24243A;border-radius:10px;padding:10px">' +
+      '<div class="row" style="margin-top:14px"><button class="btn primary" id="tg_ok">احفظ</button><button class="btn ghost" id="tg_no">إلغاء</button></div>',
+      function () {
+        $('#tg_ok').onclick = function () {
+          var list = $('#tg_in').value.split(',').map(function (s) { return s.trim(); }).filter(Boolean);
+          var all = loadTags();
+          if (list.length) all[key] = list; else delete all[key];
+          saveTags(all);
+          C.closeModal(); refresh();
+          C.toast('الوسوم اتحفظت');
+        };
+        $('#tg_no').onclick = C.closeModal;
+      });
+  }
+
+  function removeAsset(key) {
+    var it = items.filter(function (i) { return i.key === key; })[0];
+    C.modal('<h2>حذف الملف؟</h2><p class="muted tiny" style="margin-top:8px">' +
+      (it ? esc(it.project + ' · ' + C.bytes(it.size)) : '') + ' — الحذف نهائي من المتصفح، ومش بيرجع بالتراجع.</p>' +
+      '<div class="row" style="margin-top:16px"><button class="btn primary" id="rm_ok">احذف</button><button class="btn ghost" id="rm_no">إلغاء</button></div>',
+      function () {
+        $('#rm_ok').onclick = function () {
+          var k = kindOf(key);
+          var p = (C.S.projects || []).filter(function (x) { return x.id === k.projectId; })[0];
+          var clears = [];
+          if (p) {
+            (p.scenes || []).forEach(function (sc) {
+              if (sc.imageRef === key) { sc.imageRef = ''; sc.image = ''; clears.push(1); }
+              if (sc.voiceRef === key) { sc.voiceRef = ''; sc.voice = ''; clears.push(1); }
+            });
+            ((p.tl && p.tl.tracks) || []).forEach(function (t) {
+              (t.clips || []).forEach(function (c) { if (c.srcRef === key) { c.srcRef = ''; c.src = ''; clears.push(1); } });
+            });
+            if (p.audio && p.audio.musicRef === key) { p.audio.musicRef = ''; p.audio.music = ''; clears.push(1); }
+            if (clears.length) { C.upsert(p); C.save(); }
+          }
+          C.assetDel(key).then(function () {
+            var tags = loadTags(); delete tags[key]; saveTags(tags);
+            C.closeModal(); refresh();
+            C.toast('الملف اتحذف' + (clears.length ? ' واتشال من المشروع' : ''));
+          });
+        };
+        $('#rm_no').onclick = C.closeModal;
+      });
+  }
+
+  C.routes.library = function (view) { render(view); };
+  window.CinemaLibraryUI = { render: render, collect: collect };
 })();
 
 </script>
