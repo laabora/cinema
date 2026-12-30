@@ -3413,6 +3413,8 @@ window.CinemaScore = (function () {
       desc: 'موسيقى وأجواء بتتولّد بـWeb Audio (تشويق/دراما/أكشن/ملحمي/حزين/هادئ)، مطابقة لكل مشهد، ducking تحت الكلام، ماسترنج، WAV.', st: 'ok', stTxt: 'شغال' },
     { id: 'shorts', name: 'مولّد الشورتس', ic: '⚡', format: 'shorts', style: 'reels', duration: 30, aspect: '9:16',
       desc: 'ارفع فيديو طويل، نلاقي قمم الصوت، ونقطّع مقاطع عمودية بترجمة.', st: 'ok', stTxt: 'شغال' },
+    { id: 'budget', name: 'ميزانية وجدول التصوير', ic: '🧾', format: 'cine', style: 'neutral', duration: 30, aspect: '16:9',
+      desc: 'بنود الطاقم والممثلين والمعدات والمواقع، تكلفة يوم التصوير والدقيقة النهائية، وجدول تصوير يوم بيوم من مشاهدك.', st: 'ok', stTxt: 'شغال' },
     { id: 'titles', name: 'مصمم التترات والكريدتس', ic: '🎬', format: 'cine', style: 'neutral', duration: 20, aspect: '16:9',
       desc: 'تتر افتتاحي أو كريدتس نهاية بحركات، معاينة حقيقية، وتصدير فريمات PNG + أمر FFmpeg للتركيب الشفاف.', st: 'ok', stTxt: 'شغال' },
     { id: 'continuity', name: 'مدير الاستمرارية', ic: '🔍', format: 'cine', style: 'neutral', duration: 30, aspect: '16:9',
@@ -3529,6 +3531,7 @@ window.CinemaScore = (function () {
     if (id === 'long') { go('#/long'); return; }
     if (id === 'fd') { go('#/fd'); return; }
     if (id === 'shorts') { go('#/shorts'); return; }
+    if (id === 'budget') { go('#/budget'); return; }
     if (id === 'titles') { go('#/titles'); return; }
     if (id === 'continuity') { go('#/continuity'); return; }
     if (id === 'package') { go('#/package'); return; }
@@ -9776,6 +9779,228 @@ window.CinemaRepair = (function () {
 
   C.routes.continuity = function (view) { render(view); };
   window.CinemaContinuityUI = { render: render, analyze: analyze };
+})();
+
+/* ---- app_budget.js ---- */
+/* CINEMA v7 — production budget & shooting schedule (route #/budget).
+   New capability: money and days, not media. Budget lines, cost per shooting
+   day, cost per finished minute, and a day-by-day schedule packed from the
+   project's own scenes grouped by location. */
+(function () {
+  'use strict';
+  var C = window.CINEMA;
+  var $ = C.$, esc = C.esc;
+  var KEY = 'cinema6.budget.v1';
+
+  var defaults = {
+    days: 6, dayRate: 0, reserve: 10, perDiem: 150, transport: 1200,
+    crew: [
+      { role: 'مخرج', rate: 1500, days: 6 },
+      { role: 'مدير تصوير', rate: 1200, days: 6 },
+      { role: 'مساعد إخراج', rate: 600, days: 6 },
+      { role: 'صوت', rate: 700, days: 6 },
+      { role: 'إضاءة', rate: 650, days: 6 }
+    ],
+    cast: [{ name: 'بطل', rate: 2000, days: 4 }],
+    kit: [{ item: 'كاميرا + عدسات', rate: 1800, days: 6 }, { item: 'إضاءة', rate: 900, days: 6 }],
+    places: [{ place: 'موقع ١', rate: 1000, days: 2 }],
+    scenesPerDay: 8
+  };
+
+  function load() {
+    try {
+      var o = JSON.parse(localStorage.getItem(KEY) || 'null');
+      return o && o.crew ? o : JSON.parse(JSON.stringify(defaults));
+    } catch (e) { return JSON.parse(JSON.stringify(defaults)); }
+  }
+  function save(b) { try { localStorage.setItem(KEY, JSON.stringify(b)); } catch (e) {} }
+
+  function money(n) { return (Math.round(Number(n) || 0)).toLocaleString('en-US'); }
+
+  function compute(b) {
+    var crew = b.crew.reduce(function (a, r) { return a + (Number(r.rate) || 0) * (Number(r.days) || 0); }, 0);
+    var cast = b.cast.reduce(function (a, r) { return a + (Number(r.rate) || 0) * (Number(r.days) || 0); }, 0);
+    var kit = b.kit.reduce(function (a, r) { return a + (Number(r.rate) || 0) * (Number(r.days) || 0); }, 0);
+    var places = b.places.reduce(function (a, r) { return a + (Number(r.rate) || 0) * (Number(r.days) || 0); }, 0);
+    var people = b.crew.length + b.cast.length;
+    var perDiem = (Number(b.perDiem) || 0) * people * (Number(b.days) || 0);
+    var transport = (Number(b.transport) || 0) * (Number(b.days) || 0);
+    var direct = crew + cast + kit + places + perDiem + transport + (Number(b.dayRate) || 0) * (Number(b.days) || 0);
+    var reserve = direct * (Number(b.reserve) || 0) / 100;
+    var total = direct + reserve;
+    return {
+      crew: crew, cast: cast, kit: kit, places: places, perDiem: perDiem,
+      transport: transport, fixed: (Number(b.dayRate) || 0) * (Number(b.days) || 0),
+      direct: direct, reserve: reserve, total: total,
+      perDay: b.days ? total / b.days : 0, people: people
+    };
+  }
+
+  // pack project scenes into shooting days, grouping by location
+  function schedule(project, perDay) {
+    var scenes = (project && project.scenes) || [];
+    if (!scenes.length) return [];
+    var groups = {}, order = [];
+    scenes.forEach(function (sc, i) {
+      var loc = sc.location || 'موقع بدون اسم';
+      if (!groups[loc]) { groups[loc] = []; order.push(loc); }
+      groups[loc].push({ index: i + 1, text: String(sc.text || sc.shotAr || '').slice(0, 60), duration: Number(sc.duration) || 0 });
+    });
+    var days = [], cur = { day: 1, place: order[0], scenes: [], minutes: 0 };
+    order.forEach(function (loc) {
+      groups[loc].forEach(function (sc) {
+        var full = cur.scenes.length >= perDay || (cur.place !== loc && cur.scenes.length > 0);
+        if (full) { days.push(cur); cur = { day: days.length + 1, place: loc, scenes: [], minutes: 0 }; }
+        if (!cur.scenes.length) cur.place = loc;
+        cur.scenes.push(sc);
+        cur.minutes += sc.duration / 60;
+      });
+    });
+    if (cur.scenes.length) days.push(cur);
+    return days;
+  }
+
+  function rows(list, fields) {
+    return list.map(function (r, i) {
+      return '<tr>' + fields.map(function (f) {
+        if (f.type === 'text') return '<td><input data-k="' + f.k + '" data-i="' + i + '" value="' + esc(r[f.k] || '') + '" style="width:100%"></td>';
+        return '<td><input type="number" data-k="' + f.k + '" data-i="' + i + '" value="' + (r[f.k] || 0) + '" style="width:90px"></td>';
+      }).join('') + '<td class="ltr tiny">' + money((Number(r.rate) || 0) * (Number(r.days) || 0)) + '</td></tr>';
+    }).join('');
+  }
+
+  function render(view) {
+    C.setCrumb('ميزانية وجدول التصوير');
+    var b = load();
+    view.innerHTML =
+      '<h1>ميزانية وجدول التصوير</h1>' +
+      '<p class="muted" style="margin-top:6px">حساب فلوس وأيام، مش ميديا: بنود الطاقم والممثلين والمعدات والمواقع، تكلفة يوم التصوير، تكلفة الدقيقة النهائية، وجدول تصوير يوم بيوم من مشاهد مشروعك.</p>' +
+
+      '<div class="card" style="margin-top:14px"><h3>١) الأساسيات</h3>' +
+        '<div class="grid g4" style="margin-top:10px">' +
+          '<div><label class="f">أيام التصوير</label><input type="number" id="b_days" value="' + b.days + '" min="1" style="width:100%"></div>' +
+          '<div><label class="f">تكلفة ثابتة/يوم</label><input type="number" id="b_dayrate" value="' + b.dayRate + '" style="width:100%"></div>' +
+          '<div><label class="f">تغذية/فرد/يوم</label><input type="number" id="b_perdiem" value="' + b.perDiem + '" style="width:100%"></div>' +
+          '<div><label class="f">نقل/يوم</label><input type="number" id="b_transport" value="' + b.transport + '" style="width:100%"></div>' +
+          '<div><label class="f">احتياطي %</label><input type="number" id="b_reserve" value="' + b.reserve + '" min="0" max="50" style="width:100%"></div>' +
+          '<div><label class="f">مشاهد/يوم (للجدول)</label><input type="number" id="b_spd" value="' + b.scenesPerDay + '" min="1" style="width:100%"></div>' +
+        '</div></div>' +
+
+      '<div class="card"><h3>٢) البنود</h3>' +
+        '<div class="grid g2" style="gap:14px;margin-top:10px">' +
+          '<div><h4 class="tiny dim">الطاقم</h4><table><thead><tr><th>الدور</th><th>أجر/يوم</th><th>أيام</th><th>الإجمالي</th></tr></thead><tbody id="b_crew"></tbody></table></div>' +
+          '<div><h4 class="tiny dim">الممثلين</h4><table><thead><tr><th>الاسم</th><th>أجر/يوم</th><th>أيام</th><th>الإجمالي</th></tr></thead><tbody id="b_cast"></tbody></table></div>' +
+          '<div><h4 class="tiny dim">المعدات</h4><table><thead><tr><th>البند</th><th>سعر/يوم</th><th>أيام</th><th>الإجمالي</th></tr></thead><tbody id="b_kit"></tbody></table></div>' +
+          '<div><h4 class="tiny dim">المواقع</h4><table><thead><tr><th>الموقع</th><th>سعر/يوم</th><th>أيام</th><th>الإجمالي</th></tr></thead><tbody id="b_places"></tbody></table></div>' +
+        '</div></div>' +
+
+      '<div class="card"><h3>٣) النتيجة</h3><div id="b_total" style="margin-top:10px"></div>' +
+        '<div class="row" style="margin-top:12px;gap:6px;flex-wrap:wrap">' +
+          '<button class="btn ghost sm" id="b_csv">تنزيل CSV</button>' +
+          '<button class="btn ghost sm" id="b_json">تنزيل JSON</button>' +
+          '<span class="tiny dim" id="b_msg">—</span></div></div>' +
+
+      '<div class="card"><h3>٤) جدول التصوير</h3>' +
+        '<div class="row" style="margin-top:8px;gap:8px;flex-wrap:wrap"><select id="b_prj" style="min-width:220px"></select>' +
+        '<button class="btn ghost sm" id="b_sched">اعمل الجدول</button></div>' +
+        '<div id="b_schedout" style="margin-top:10px"></div></div>';
+
+    paint(b);
+    wire(b);
+  }
+
+  function paint(b) {
+    $('#b_crew').innerHTML = rows(b.crew, [{ k: 'role', type: 'text' }, { k: 'rate' }, { k: 'days' }]);
+    $('#b_cast').innerHTML = rows(b.cast, [{ k: 'name', type: 'text' }, { k: 'rate' }, { k: 'days' }]);
+    $('#b_kit').innerHTML = rows(b.kit, [{ k: 'item', type: 'text' }, { k: 'rate' }, { k: 'days' }]);
+    $('#b_places').innerHTML = rows(b.places, [{ k: 'place', type: 'text' }, { k: 'rate' }, { k: 'days' }]);
+    showTotal(b);
+  }
+
+  function showTotal(b) {
+    var r = compute(b);
+    var p = C.S.projects.filter(function (x) { return x.id === ($('#b_prj') ? $('#b_prj').value : ''); })[0];
+    var minutes = 0;
+    if (p) minutes = (p.scenes || []).reduce(function (a, s) { return a + (Number(s.duration) || 0); }, 0) / 60;
+    $('#b_total').innerHTML = '<table><thead><tr><th>البند</th><th>المبلغ</th></tr></thead><tbody>' +
+      [['الطاقم', r.crew], ['الممثلين', r.cast], ['المعدات', r.kit], ['المواقع', r.places],
+       ['تغذية', r.perDiem], ['نقل', r.transport], ['تكلفة ثابتة', r.fixed]].map(function (x) {
+        return '<tr><td class="tiny">' + x[0] + '</td><td class="ltr tiny">' + money(x[1]) + '</td></tr>';
+      }).join('') +
+      '<tr><td class="tiny"><b>المجموع قبل الاحتياطي</b></td><td class="ltr tiny"><b>' + money(r.direct) + '</b></td></tr>' +
+      '<tr><td class="tiny">احتياطي ' + (b.reserve || 0) + '%</td><td class="ltr tiny">' + money(r.reserve) + '</td></tr>' +
+      '<tr><td class="tiny"><b>الإجمالي</b></td><td class="ltr tiny"><b>' + money(r.total) + '</b></td></tr>' +
+      '<tr><td class="tiny">تكلفة يوم التصوير</td><td class="ltr tiny">' + money(r.perDay) + '</td></tr>' +
+      (minutes ? '<tr><td class="tiny">تكلفة الدقيقة النهائية (' + minutes.toFixed(1) + ' دقيقة)</td><td class="ltr tiny">' + money(r.total / minutes) + '</td></tr>' : '') +
+      '</tbody></table>';
+  }
+
+  function wire(b) {
+    function readInputs() {
+      b.days = Number($('#b_days').value) || 1;
+      b.dayRate = Number($('#b_dayrate').value) || 0;
+      b.perDiem = Number($('#b_perdiem').value) || 0;
+      b.transport = Number($('#b_transport').value) || 0;
+      b.reserve = Number($('#b_reserve').value) || 0;
+      b.scenesPerDay = Number($('#b_spd').value) || 8;
+    }
+    ['#b_days', '#b_dayrate', '#b_perdiem', '#b_transport', '#b_reserve', '#b_spd'].forEach(function (s) {
+      $(s).oninput = function () { readInputs(); save(b); showTotal(b); };
+    });
+    function bindRows(sel, key, fields) {
+      C.$$(sel + ' input').forEach(function (inp) {
+        inp.oninput = function () {
+          var i = Number(inp.dataset.i), k = inp.dataset.k;
+          b[key][i][k] = (k === 'rate' || k === 'days') ? (Number(inp.value) || 0) : inp.value;
+          save(b);
+          var tr = inp.closest('tr');
+          var last = tr.querySelector('td:last-child');
+          if (last) last.textContent = money((Number(b[key][i].rate) || 0) * (Number(b[key][i].days) || 0));
+          showTotal(b);
+        };
+      });
+    }
+    bindRows('#b_crew', 'crew'); bindRows('#b_cast', 'cast'); bindRows('#b_kit', 'kit'); bindRows('#b_places', 'places');
+
+    var ps = C.S.projects || [];
+    $('#b_prj').innerHTML = ps.length
+      ? ps.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name || p.topic || 'بدون اسم') + '</option>'; }).join('')
+      : '<option value="">مفيش مشاريع</option>';
+    $('#b_prj').onchange = function () { showTotal(b); };
+
+    $('#b_csv').onclick = function () {
+      var r = compute(b);
+      var lines = [['البند', 'القيمة']];
+      lines.push(['أيام التصوير', b.days], ['الطاقم', r.crew], ['الممثلين', r.cast], ['المعدات', r.kit],
+        ['المواقع', r.places], ['تغذية', r.perDiem], ['نقل', r.transport], ['ثابت', r.fixed],
+        ['قبل الاحتياطي', r.direct], ['احتياطي', r.reserve], ['الإجمالي', r.total], ['تكلفة اليوم', Math.round(r.perDay)]);
+      var csv = '\ufeff' + lines.map(function (l) { return l.join(','); }).join('\n');
+      C.download('budget.csv', new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    };
+    $('#b_json').onclick = function () {
+      C.download('budget.json', new Blob([JSON.stringify({ budget: b, totals: compute(b) }, null, 2)], { type: 'application/json' }));
+    };
+    $('#b_sched').onclick = function () {
+      var p = C.findProject($('#b_prj').value);
+      if (!p) { C.toast('مفيش مشروع'); return; }
+      var days = schedule(p, b.scenesPerDay);
+      var host = $('#b_schedout');
+      if (!days.length) { host.innerHTML = '<p class="muted tiny">المشروع مفيهوش مشاهد.</p>'; return; }
+      var perDayCost = compute(b).perDay;
+      host.innerHTML = '<p class="tiny dim">' + days.length + ' يوم تصوير · متوسط ' + money(perDayCost) + ' لكل يوم</p>' +
+        '<table style="margin-top:8px"><thead><tr><th>اليوم</th><th>الموقع</th><th>المشاهد</th><th>المدة</th><th>تكلفة اليوم</th></tr></thead><tbody>' +
+        days.map(function (d) {
+          return '<tr><td>' + d.day + '</td><td class="tiny">' + esc(d.place) + '</td>' +
+            '<td class="tiny">' + d.scenes.map(function (s) { return '#' + s.index; }).join('، ') + '</td>' +
+            '<td class="ltr tiny">' + d.minutes.toFixed(1) + 'د</td>' +
+            '<td class="ltr tiny">' + money(perDayCost) + '</td></tr>';
+        }).join('') + '</tbody></table>';
+      $('#b_msg').textContent = 'الجدول: ' + days.length + ' يوم';
+    };
+  }
+
+  C.routes.budget = function (view) { render(view); };
+  window.CinemaBudgetUI = { render: render, compute: compute, schedule: schedule, defaults: defaults };
 })();
 
 </script>
