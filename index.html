@@ -3413,6 +3413,10 @@ window.CinemaScore = (function () {
       desc: 'موسيقى وأجواء بتتولّد بـWeb Audio (تشويق/دراما/أكشن/ملحمي/حزين/هادئ)، مطابقة لكل مشهد، ducking تحت الكلام، ماسترنج، WAV.', st: 'ok', stTxt: 'شغال' },
     { id: 'shorts', name: 'مولّد الشورتس', ic: '⚡', format: 'shorts', style: 'reels', duration: 30, aspect: '9:16',
       desc: 'ارفع فيديو طويل، نلاقي قمم الصوت، ونقطّع مقاطع عمودية بترجمة.', st: 'ok', stTxt: 'شغال' },
+    { id: 'titles', name: 'مصمم التترات والكريدتس', ic: '🎬', format: 'cine', style: 'neutral', duration: 20, aspect: '16:9',
+      desc: 'تتر افتتاحي أو كريدتس نهاية بحركات، معاينة حقيقية، وتصدير فريمات PNG + أمر FFmpeg للتركيب الشفاف.', st: 'ok', stTxt: 'شغال' },
+    { id: 'continuity', name: 'مدير الاستمرارية', ic: '🔍', format: 'cine', style: 'neutral', duration: 30, aspect: '16:9',
+      desc: 'بيكشف تناقضات المشاهد: غرض بيختفي ويرجع، لبس بيتغير، شخصية مش ظاهرة، ومدة مشهد مكسورة.', st: 'ok', stTxt: 'شغال' },
     { id: 'package', name: 'حزمة المشروع', ic: '📦', format: 'shorts', style: 'neutral', duration: 30, aspect: '16:9',
       desc: 'تصدير مشروع كامل في ملف واحد بالصور والأصوات، واستيراده على أي جهاز من غير فقدان.', st: 'ok', stTxt: 'شغال' },
     { id: 'script', name: 'كاتب السيناريو', ic: '📝', format: 'cine', style: 'neutral', duration: 60, aspect: '16:9',
@@ -3525,6 +3529,8 @@ window.CinemaScore = (function () {
     if (id === 'long') { go('#/long'); return; }
     if (id === 'fd') { go('#/fd'); return; }
     if (id === 'shorts') { go('#/shorts'); return; }
+    if (id === 'titles') { go('#/titles'); return; }
+    if (id === 'continuity') { go('#/continuity'); return; }
     if (id === 'package') { go('#/package'); return; }
     if (id === 'script') { go('#/script'); return; }
     if (id === 'prompt') { go('#/prompt'); return; }
@@ -9297,6 +9303,479 @@ window.CinemaRepair = (function () {
 
   C.routes.package = function (view) { render(view); };
   window.CinemaPackageUI = { render: render, packProject: packProject, restoreMedia: restoreMedia };
+})();
+
+/* ---- app_titles.js ---- */
+/* CINEMA v7 — title & credits designer (route #/titles).
+   New capability: animated opening titles / end credits rendered frame by frame
+   on a canvas, exported as a PNG sequence + an FFmpeg command for a transparent
+   overlay (browser WebM cannot carry alpha, so the PNG route is the honest one). */
+(function () {
+  'use strict';
+  var C = window.CINEMA;
+  var $ = C.$, esc = C.esc;
+
+  var PRESETS = [
+    { id: 'open', name: 'عنوان افتتاحي', lines: ['CINEMA', 'فيلم قصير'], font: 120, weight: 800, color: '#F5C542', bg: 'grad', c1: '#0B0B12', c2: '#241B4A', anim: 'scale', dur: 4, align: 'center' },
+    { id: 'place', name: 'لافتة مكان وزمان', lines: ['القاهرة — ١٩٩٤', 'بعد الفجر'], font: 76, weight: 600, color: '#F2F2F7', bg: 'solid', c1: '#05050A', c2: '#05050A', anim: 'slide', dur: 3, align: 'right' },
+    { id: 'end', name: 'كريدتس نهاية', lines: ['إخراج: عمر عصام', 'تصوير: —', 'مونتاج: —', 'موسيقى: —'], font: 54, weight: 500, color: '#E8E8F0', bg: 'solid', c1: '#05050A', c2: '#05050A', anim: 'type', dur: 8, align: 'center' }
+  ];
+
+  var st = {
+    lines: ['CINEMA', 'فيلم قصير'], font: 120, weight: 800, color: '#F5C542',
+    bg: 'grad', c1: '#0B0B12', c2: '#241B4A', anim: 'scale', dur: 4, align: 'center',
+    w: 1920, h: 1080, fps: 24, image: ''
+  };
+  var playing = false, raf = null, t0 = 0, previewCanvas = null;
+
+  function render(view) {
+    C.setCrumb('مصمم التترات');
+    view.innerHTML =
+      '<h1>مصمم التترات والكريدتس</h1>' +
+      '<p class="muted" style="margin-top:6px">تتر افتتاحي أو كريدتس نهاية بيتحرّك ويتصدّر فريمات PNG + أمر FFmpeg يركّبه شفاف فوق أي فيديو. (WebM من المتصفح مش بينقل الشفافية، فالطريق الصح هو الفريمات.)</p>' +
+
+      '<div class="grid g2" style="margin-top:14px;gap:14px;align-items:start">' +
+        '<div class="card"><h3>١) الإعداد</h3>' +
+          '<div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap">' +
+            PRESETS.map(function (p) { return '<button class="btn ghost sm" data-ps="' + p.id + '">' + esc(p.name) + '</button>'; }).join('') +
+          '</div>' +
+          '<label class="f" style="margin-top:12px">السطور (سطر لكل سطر)</label>' +
+          '<textarea id="t_lines" rows="5" style="width:100%;background:#0B0B12;color:#F2F2F7;border:1px solid #24243A;border-radius:10px;padding:10px;font-family:inherit;font-size:15px;line-height:1.8"></textarea>' +
+          '<div class="grid g4" style="margin-top:10px">' +
+            '<div><label class="f">حجم الخط</label><input type="number" id="t_font" min="20" max="240" style="width:100%"></div>' +
+            '<div><label class="f">اللون</label><input type="color" id="t_color" style="width:100%;height:34px;background:none;border:none"></div>' +
+            '<div><label class="f">الحركة</label><select id="t_anim">' +
+              [['fade', 'ظهور تدريجي'], ['slide', 'انزلاق'], ['type', 'كتابة حرف حرف'], ['scale', 'تكبير'], ['none', 'ثابت']]
+                .map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select></div>' +
+            '<div><label class="f">المدة (ث)</label><input type="number" id="t_dur" min="1" max="30" style="width:100%"></div>' +
+            '<div><label class="f">الخلفية</label><select id="t_bg"><option value="solid">لون</option><option value="grad">تدرّج</option><option value="image">صورة</option></select></div>' +
+            '<div><label class="f">لون ١</label><input type="color" id="t_c1" style="width:100%;height:34px;background:none;border:none"></div>' +
+            '<div><label class="f">لون ٢</label><input type="color" id="t_c2" style="width:100%;height:34px;background:none;border:none"></div>' +
+            '<div><label class="f">المقاس</label><select id="t_res"><option value="1920x1080">1920×1080</option><option value="1080x1920">1080×1920</option><option value="1280x720">1280×720</option></select></div>' +
+          '</div>' +
+          '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">' +
+            '<input type="file" id="t_img" accept="image/*">' +
+            '<button class="btn ghost sm" id="t_imgclear">شيل الصورة</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="card"><h3>٢) المعاينة</h3>' +
+          '<canvas id="t_prev" width="960" height="540" style="width:100%;border-radius:12px;margin-top:10px;background:#000"></canvas>' +
+          '<div class="row" style="margin-top:10px;gap:6px;flex-wrap:wrap">' +
+            '<button class="btn primary" id="t_play">شغّل</button>' +
+            '<button class="btn ghost" id="t_png">نزّل فريم</button>' +
+            '<button class="btn ghost" id="t_seq">نزّل الفريمات (ZIP)</button>' +
+            '<span class="tiny dim" id="t_msg">—</span>' +
+          '</div>' +
+          '<div class="tiny dim" id="t_cmd" style="margin-top:10px"></div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="card"><h3>٣) المشروع</h3>' +
+        '<div class="row" style="margin-top:10px;gap:8px;flex-wrap:wrap">' +
+          '<select id="t_prj" style="min-width:220px"></select>' +
+          '<button class="btn ghost" id="t_put">حط التتر في بداية المشروع</button>' +
+          '<span class="tiny dim" id="t_putmsg">—</span>' +
+        '</div></div>';
+
+    loadPreset('open');
+    wire();
+    fillProjects();
+  }
+
+  function fillProjects() {
+    var ps = C.S.projects || [];
+    var sel = $('#t_prj');
+    sel.innerHTML = ps.length
+      ? ps.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name || p.topic || 'بدون اسم') + '</option>'; }).join('')
+      : '<option value="">مفيش مشاريع</option>';
+  }
+
+  function loadPreset(id) {
+    var p = PRESETS.filter(function (x) { return x.id === id; })[0];
+    if (!p) return;
+    st.lines = p.lines.slice(); st.font = p.font; st.weight = p.weight; st.color = p.color;
+    st.bg = p.bg; st.c1 = p.c1; st.c2 = p.c2; st.anim = p.anim; st.dur = p.dur; st.align = p.align;
+    $('#t_lines').value = st.lines.join('\n');
+    $('#t_font').value = st.font; $('#t_color').value = st.color;
+    $('#t_anim').value = st.anim; $('#t_dur').value = st.dur; $('#t_bg').value = st.bg;
+    $('#t_c1').value = st.c1; $('#t_c2').value = st.c2;
+    draw(0.35);
+  }
+
+  function readForm() {
+    st.lines = $('#t_lines').value.split('\n');
+    st.font = Number($('#t_font').value) || 90;
+    st.color = $('#t_color').value;
+    st.anim = $('#t_anim').value;
+    st.dur = Math.max(1, Number($('#t_dur').value) || 4);
+    st.bg = $('#t_bg').value;
+    st.c1 = $('#t_c1').value; st.c2 = $('#t_c2').value;
+    var r = $('#t_res').value.split('x');
+    st.w = Number(r[0]); st.h = Number(r[1]);
+    var pc = $('#t_prev');
+    pc.width = 960; pc.height = Math.round(960 * st.h / st.w);
+  }
+
+  // draw the card at progress p (0..1) onto any canvas 2d context
+  function paint(ctx, W, H, p) {
+    ctx.clearRect(0, 0, W, H);
+    if (st.bg === 'solid') {
+      ctx.fillStyle = st.c1; ctx.fillRect(0, 0, W, H);
+    } else if (st.bg === 'grad') {
+      var g = ctx.createLinearGradient(0, 0, W, H);
+      g.addColorStop(0, st.c1); g.addColorStop(1, st.c2);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+    } else if (st.bg === 'image' && st.image) {
+      var img = paint.imgEl;
+      if (img && img.complete) {
+        var s = Math.max(W / img.width, H / img.height);
+        var dw = img.width * s, dh = img.height * s;
+        ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+      } else { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); }
+    } else { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); }
+
+    var lines = st.lines.filter(function (l) { return l.length; });
+    var size = st.font * (W / 1920);
+    var lineH = size * 1.35;
+    var totalH = lineH * lines.length;
+    var startY = H / 2 - totalH / 2 + size * 0.9;
+    ctx.save();
+    ctx.textBaseline = 'alphabetic';
+    ctx.font = st.weight + ' ' + size + 'px system-ui, "Segoe UI", Tahoma, sans-serif';
+    ctx.fillStyle = st.color;
+    ctx.shadowColor = 'rgba(0,0,0,.55)'; ctx.shadowBlur = size * 0.18;
+    ctx.direction = 'rtl';
+    ctx.textAlign = st.align === 'right' ? 'right' : st.align === 'left' ? 'left' : 'center';
+    var x = st.align === 'right' ? W - W * 0.08 : st.align === 'left' ? W * 0.08 : W / 2;
+
+    lines.forEach(function (line, i) {
+      var y = startY + i * lineH;
+      var txt = line;
+      var alpha = 1, dy = 0, scale = 1;
+      if (st.anim === 'fade') alpha = Math.min(1, p * 3);
+      else if (st.anim === 'slide') { alpha = Math.min(1, p * 3); dy = (1 - Math.min(1, p * 3)) * size * 0.9; }
+      else if (st.anim === 'scale') { var k = Math.min(1, p * 2.5); alpha = k; scale = 0.82 + 0.18 * k; }
+      else if (st.anim === 'type') {
+        var total = lines.join('').length;
+        var shown = Math.floor(total * Math.min(1, p * 1.15));
+        var before = 0;
+        for (var j = 0; j < i; j++) before += lines[j].length;
+        txt = line.slice(0, Math.max(0, Math.min(line.length, shown - before)));
+        if (!txt.length) return;
+      }
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.translate(x, y + dy);
+      ctx.scale(scale, scale);
+      ctx.fillText(txt, 0, 0);
+      ctx.restore();
+    });
+    ctx.restore();
+  }
+
+  function draw(p) {
+    var c = $('#t_prev');
+    if (!c) return;
+    paint(c.getContext('2d'), c.width, c.height, p);
+  }
+
+  function wire() {
+    ['#t_lines', '#t_font', '#t_color', '#t_anim', '#t_dur', '#t_bg', '#t_c1', '#t_c2', '#t_res'].forEach(function (sel) {
+      var el = $(sel);
+      if (el) el.oninput = function () { readForm(); draw(0.35); };
+    });
+    C.$$('[data-ps]').forEach(function (b) {
+      b.onclick = function () { readForm(); loadPreset(b.dataset.ps); };
+    });
+    $('#t_img').onchange = function () {
+      var f = this.files && this.files[0];
+      if (!f) return;
+      var fr = new FileReader();
+      fr.onload = function () {
+        var img = new Image();
+        img.onload = function () { paint.imgEl = img; st.image = fr.result; st.bg = 'image'; $('#t_bg').value = 'image'; draw(0.4); };
+        img.src = fr.result;
+      };
+      fr.readAsDataURL(f);
+    };
+    $('#t_imgclear').onclick = function () { st.image = ''; paint.imgEl = null; st.bg = 'solid'; $('#t_bg').value = 'solid'; draw(0.4); };
+    $('#t_play').onclick = function () { playing ? stop() : play(); };
+    $('#t_png').onclick = function () {
+      readForm();
+      var cv = offscreen();
+      paint(cv.getContext('2d'), st.w, st.h, 0.5);
+      cv.toBlob(function (b) { C.download('title-frame.png', b); C.toast('الفريم اتنزّل'); }, 'image/png');
+    };
+    $('#t_seq').onclick = exportSequence;
+    $('#t_put').onclick = putInProject;
+    updateCmd();
+  }
+
+  function offscreen() {
+    var cv = document.createElement('canvas');
+    cv.width = st.w; cv.height = st.h;
+    return cv;
+  }
+
+  function play() {
+    readForm();
+    playing = true; t0 = performance.now();
+    $('#t_play').textContent = 'وقّف';
+    var step = function (ts) {
+      if (!playing) return;
+      var el = (ts - t0) / 1000;
+      var p = (el % st.dur) / st.dur;
+      draw(p);
+      raf = requestAnimationFrame(step);
+    };
+    raf = requestAnimationFrame(step);
+  }
+  function stop() {
+    playing = false;
+    if (raf) cancelAnimationFrame(raf);
+    raf = null;
+    var b = $('#t_play'); if (b) b.textContent = 'شغّل';
+  }
+
+  function updateCmd() {
+    var el = $('#t_cmd');
+    if (!el) return;
+    el.innerHTML = 'أمر التركيب فوق الفيديو (بعد فك الـZIP):<br><code class="ltr" style="display:block;margin-top:6px">' +
+      esc('ffmpeg -i film.mp4 -framerate ' + st.fps + ' -i frames/%04d.png -filter_complex "[0:v][1:v]overlay=0:0:format=auto" -c:a copy film-titled.mp4') + '</code>';
+  }
+
+  function exportSequence() {
+    readForm();
+    var frames = Math.round(st.dur * st.fps);
+    var msg = $('#t_msg');
+    msg.textContent = 'بيرسم ' + frames + ' فريم…';
+    var files = [], i = 0;
+    var cv = offscreen(), ctx = cv.getContext('2d');
+    function chunk() {
+      var t = performance.now();
+      while (i < frames && performance.now() - t < 180) {
+        paint(ctx, st.w, st.h, i / frames);
+        var dataUrl = cv.toDataURL('image/png');
+        var b64 = dataUrl.split(',')[1];
+        var bin = atob(b64);
+        var u8 = new Uint8Array(bin.length);
+        for (var k = 0; k < bin.length; k++) u8[k] = bin.charCodeAt(k);
+        files.push({ name: 'frames/' + String(i + 1).padStart(4, '0') + '.png', data: u8 });
+        i++;
+      }
+      msg.textContent = 'اتعمل ' + i + ' من ' + frames + ' فريم…';
+      if (i < frames) { setTimeout(chunk, 0); return; }
+      var readme = 'CINEMA — تتر جاهز كفريمات PNG\n\n' +
+        'العدد: ' + frames + ' فريم · ' + st.w + '×' + st.h + ' · ' + st.fps + ' إطار/ثانية · ' + st.dur + ' ثانية\n\n' +
+        'التركيب فوق فيديو موجود (شفاف):\n' +
+        'ffmpeg -i film.mp4 -framerate ' + st.fps + ' -i frames/%04d.png -filter_complex "[0:v][1:v]overlay=0:0:format=auto" -c:a copy film-titled.mp4\n\n' +
+        'لو عايز التتر لوحده كفيديو بشفافية:\n' +
+        'ffmpeg -framerate ' + st.fps + ' -i frames/%04d.png -c:v libvpx-vp9 -pix_fmt yuva420p title-overlay.webm\n';
+      files.push({ name: 'README.txt', data: new TextEncoder().encode(readme) });
+      var blob = C.zip(files);
+      C.download('title-frames.zip', blob);
+      msg.textContent = 'جاهز: ' + frames + ' فريم · ' + C.bytes(blob.size);
+      C.toast('الـZIP اتنزّل');
+    }
+    chunk();
+  }
+
+  function putInProject() {
+    var p = C.findProject($('#t_prj').value);
+    if (!p) { $('#t_putmsg').textContent = 'مفيش مشروع مختار'; return; }
+    readForm();
+    var cv = offscreen();
+    paint(cv.getContext('2d'), st.w, st.h, 0.5);
+    var dataUrl = cv.toDataURL('image/png');
+    p.scenes = p.scenes || [];
+    p.scenes.unshift({
+      shotAr: 'تتر افتتاحي', text: st.lines.join(' · '), duration: st.dur,
+      titleCard: { lines: st.lines.slice(), anim: st.anim, color: st.color, bg: st.bg, c1: st.c1, c2: st.c2 },
+      image: dataUrl
+    });
+    C.upsert(p); C.save();
+    $('#t_putmsg').textContent = 'التتر اتحط كأول مشهد في «' + (p.name || 'المشروع') + '»';
+    C.toast('اتحط في المشروع');
+  }
+
+  C.routes.titles = function (view) { render(view); };
+  window.CinemaTitlesUI = { render: render, paint: paint, state: st, PRESETS: PRESETS };
+})();
+
+/* ---- app_continuity.js ---- */
+/* CINEMA v7 — continuity manager (route #/continuity).
+   New capability: reads a project scene by scene and flags continuity
+   contradictions — a prop that vanishes and returns, a costume that changes in
+   the same location and time, a cast member who never appears, dead durations. */
+(function () {
+  'use strict';
+  var C = window.CINEMA;
+  var $ = C.$, esc = C.esc;
+
+  var PROPS = ['مفتاح', 'شنطة', 'تليفون', 'مسدس', 'ورقة', 'أوراق', 'خاتم', 'ساعة', 'دفتر', 'صورة', 'كاسيت', 'فلوس', 'محفظة', 'نظارة', 'سكين'];
+  var COSTUME = ['بدلة', 'عباية', 'فستان', 'قميص', 'جاكيت', 'زي عسكري', 'روب', 'بيجامة', 'طرحة'];
+  var TIME = ['فجر', 'صباح', 'نهار', 'عصر', 'غروب', 'ليل', 'بعد الفجر', 'منتصف الليل'];
+
+  function findWords(text, dict) {
+    var t = String(text || '');
+    return dict.filter(function (w) { return t.indexOf(w) >= 0; });
+  }
+
+  function scanScene(sc) {
+    var all = [sc.shotAr, sc.text, sc.action, sc.dialogue, sc.location].filter(Boolean).join(' ');
+    return {
+      index: 0,
+      location: (sc.location || (all.match(/(?:في|داخل|على)\s+([^\s،.]+)/) || [])[1] || '—'),
+      time: findWords(all, TIME)[0] || '',
+      props: findWords(all, PROPS),
+      costume: findWords(all, COSTUME),
+      chars: [],
+      duration: Number(sc.duration) || 0,
+      text: String(sc.text || sc.action || '').slice(0, 80)
+    };
+  }
+
+  function analyze(project, cast) {
+    var scenes = (project.scenes || []).map(function (sc, i) {
+      var s = scanScene(sc);
+      s.index = i + 1;
+      s.chars = cast.filter(function (c) { return c && String(sc.text || sc.action || '').indexOf(c) >= 0; });
+      return s;
+    });
+    var issues = [];
+    function add(sev, where, what, fix) { issues.push({ sev: sev, where: where, what: what, fix: fix }); }
+
+    // 1) prop that disappears and comes back
+    var propSeen = {};
+    PROPS.forEach(function (prop) {
+      var hits = scenes.filter(function (s) { return s.props.indexOf(prop) >= 0; }).map(function (s) { return s.index; });
+      if (hits.length >= 2) {
+        for (var i = 1; i < hits.length; i++) {
+          if (hits[i] - hits[i - 1] > 1) {
+            add('warn', 'المشاهد ' + hits[i - 1] + ' → ' + hits[i],
+              '«' + prop + '» موجود في المشهد ' + hits[i - 1] + '، مختفي في اللي بعده، ورجع في المشهد ' + hits[i],
+              'ضيف لحظة استرجاع أو اشرح فين كان.');
+            break;
+          }
+        }
+      }
+    });
+
+    // 2) costume change inside the same location + time block
+    for (var i = 1; i < scenes.length; i++) {
+      var a = scenes[i - 1], b = scenes[i];
+      if (a.location && a.location === b.location && a.time && a.time === b.time &&
+          a.costume.length && b.costume.length && a.costume[0] !== b.costume[0]) {
+        add('warn', 'المشاهد ' + a.index + ' → ' + b.index,
+          'نفس المكان (' + a.location + ') ونفس الوقت (' + a.time + ') بس اللبس اتغير من «' + a.costume[0] + '» لـ«' + b.costume[0] + '»',
+          'يا إما توضّح إنه غيّر هدومه، يا إما توحّد اللبس.');
+      }
+    }
+
+    // 3) time jump inside one location without a transition beat
+    for (var j = 1; j < scenes.length; j++) {
+      var p = scenes[j - 1], q = scenes[j];
+      if (p.location && p.location === q.location && p.time && q.time && p.time !== q.time) {
+        add('info', 'المشاهد ' + p.index + ' → ' + q.index,
+          'نفس المكان (' + p.location + ') والوقت اتغيّر من «' + p.time + '» لـ«' + q.time + '»',
+          'لو مش مقصود، ضيف لافتة انتقال زمني.');
+      }
+    }
+
+    // 4) cast member never appears
+    cast.forEach(function (c) {
+      if (!c) return;
+      var appears = scenes.some(function (s) { return s.chars.indexOf(c) >= 0; });
+      if (!appears) add('error', 'كل المشاهد', '«' + c + '» في قايمة الشخصيات بس مش ظاهر في أي مشهد', 'اكتبه في مشهد أو شيله من القايمة.');
+    });
+
+    // 5) dead or runaway durations
+    scenes.forEach(function (s) {
+      if (s.duration && s.duration < 1) add('warn', 'المشهد ' + s.index, 'المدة ' + s.duration + 'ث — قصيرة أوي، هتقطع', 'خليها ثانية على الأقل.');
+      if (s.duration > 60) add('warn', 'المشهد ' + s.index, 'المدة ' + s.duration + 'ث — طويلة على مشهد واحد', 'قسّمها لمشهدين.');
+      if (!s.duration) add('info', 'المشهد ' + s.index, 'مفيش مدة محددة', 'حدد مدة عشان حساب الفيلم يظبط.');
+    });
+
+    // 6) runtime vs target
+    var total = scenes.reduce(function (a, s) { return a + s.duration; }, 0);
+    if (project.targetDuration && Math.abs(total - project.targetDuration) > Math.max(5, project.targetDuration * 0.25)) {
+      add('info', 'الفيلم كله', 'المجموع ' + Math.round(total) + 'ث والهدف ' + project.targetDuration + 'ث',
+        'يا إما تعدّل المشاهد، يا إما تقبل الفرق.');
+    }
+
+    var order = { error: 0, warn: 1, info: 2 };
+    issues.sort(function (x, y) { return order[x.sev] - order[y.sev]; });
+    return { scenes: scenes, issues: issues, total: total };
+  }
+
+  function render(view) {
+    C.setCrumb('مدير الاستمرارية');
+    view.innerHTML =
+      '<h1>مدير الاستمرارية</h1>' +
+      '<p class="muted" style="margin-top:6px">بيقرا المشاهد واحد ورا التاني ويكشف التناقضات: غرض بيختفي ويرجع، لبس بيتغير في نفس المكان والوقت، شخصية في القايمة ومش ظاهرة، ومدة مشهد مكسورة.</p>' +
+      '<div class="card" style="margin-top:14px"><div class="row" style="gap:8px;flex-wrap:wrap;align-items:flex-end">' +
+        '<div class="grow"><label class="f">المشروع</label><select id="cn_prj"></select></div>' +
+        '<div class="grow"><label class="f">الشخصيات (بفاصلة)</label><input id="cn_cast" placeholder="سليم، نور، حسن" style="width:100%"></div>' +
+        '<button class="btn primary" id="cn_go">افحص</button>' +
+      '</div><div class="tiny dim" id="cn_msg" style="margin-top:8px">—</div></div>' +
+      '<div id="cn_out"></div>';
+    fillProjects();
+    $('#cn_go').onclick = run;
+  }
+
+  function fillProjects() {
+    var ps = C.S.projects || [];
+    var sel = $('#cn_prj');
+    sel.innerHTML = ps.length
+      ? ps.map(function (p) { return '<option value="' + p.id + '">' + esc(p.name || p.topic || 'بدون اسم') + ' (' + (p.scenes || []).length + ' مشهد)</option>'; }).join('')
+      : '<option value="">مفيش مشاريع</option>';
+    if (ps.length && !$('#cn_cast').value) {
+      var names = {};
+      (ps[0].scenes || []).forEach(function (s) { String(s.text || '').split(/[\s،.:]+/).forEach(function (w) { if (w.length > 2 && /^[\u0600-\u06FF]+$/.test(w)) names[w] = (names[w] || 0) + 1; }); });
+      var top = Object.keys(names).sort(function (a, b) { return names[b] - names[a]; }).slice(0, 4);
+      $('#cn_cast').value = top.join('، ');
+    }
+  }
+
+  function run() {
+    var p = C.findProject($('#cn_prj').value);
+    if (!p) { $('#cn_msg').textContent = 'مفيش مشروع'; return; }
+    var cast = $('#cn_cast').value.split(/[،,]/).map(function (s) { return s.trim(); }).filter(Boolean);
+    var res = analyze(p, cast);
+    $('#cn_msg').textContent = res.scenes.length + ' مشهد · ' + Math.round(res.total) + 'ث · ' + res.issues.length + ' ملاحظة';
+
+    var colors = { error: 'err', warn: 'warn', info: '' };
+    var labels = { error: 'خطأ', warn: 'تحذير', info: 'ملاحظة' };
+    $('#cn_out').innerHTML =
+      '<div class="card" style="margin-top:14px"><h3>الملاحظات (' + res.issues.length + ')</h3>' +
+        (res.issues.length
+          ? '<table style="margin-top:10px"><thead><tr><th>النوع</th><th>المكان</th><th>إيه اللي بيحصل</th><th>الحل</th></tr></thead><tbody>' +
+            res.issues.map(function (i) {
+              return '<tr><td><span class="tag ' + colors[i.sev] + '">' + labels[i.sev] + '</span></td>' +
+                '<td class="tiny">' + esc(i.where) + '</td>' +
+                '<td class="tiny">' + esc(i.what) + '</td>' +
+                '<td class="tiny dim">' + esc(i.fix) + '</td></tr>';
+            }).join('') + '</tbody></table>'
+          : '<p class="muted tiny" style="margin-top:8px">مفيش تناقضات ظاهرة. جرّب تحدد الشخصيات عشان الفحص يبقى أدق.</p>') +
+      '</div>' +
+      '<div class="card"><div class="row between"><h3>قراءة المشاهد</h3>' +
+        '<button class="btn ghost sm" id="cn_exp">تقرير JSON</button></div>' +
+        '<table style="margin-top:10px"><thead><tr><th>#</th><th>المكان</th><th>الوقت</th><th>أغراض</th><th>لبس</th><th>شخصيات</th><th>مدة</th></tr></thead><tbody>' +
+        res.scenes.map(function (s) {
+          return '<tr><td>' + s.index + '</td><td class="tiny">' + esc(s.location) + '</td>' +
+            '<td class="tiny">' + esc(s.time || '—') + '</td>' +
+            '<td class="tiny">' + esc(s.props.join('، ') || '—') + '</td>' +
+            '<td class="tiny">' + esc(s.costume.join('، ') || '—') + '</td>' +
+            '<td class="tiny">' + esc(s.chars.join('، ') || '—') + '</td>' +
+            '<td class="ltr tiny">' + (s.duration || '—') + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+
+    $('#cn_exp').onclick = function () {
+      C.download('continuity-report.json', new Blob([JSON.stringify({ project: p.name, at: new Date().toISOString(), cast: cast, result: res }, null, 2)], { type: 'application/json' }));
+    };
+  }
+
+  C.routes.continuity = function (view) { render(view); };
+  window.CinemaContinuityUI = { render: render, analyze: analyze };
 })();
 
 </script>
